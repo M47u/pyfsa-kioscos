@@ -11,6 +11,7 @@ use App\Models\Cliente;
 use App\Models\ItemVenta;
 use App\Models\MovimientoStock;
 use App\Models\Producto;
+use App\Models\User;
 use App\Models\Venta;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +48,9 @@ class VentaController extends Controller
 
         return view('ventas.index', [
             'ventas' => $ventas,
+            // Vendedor y "anulada por": users es central, sin join posible —
+            // UNA query para toda la lista (ver User::porIds()).
+            'usuarios' => User::porIds($ventas->pluck('user_id')->merge($ventas->pluck('anulada_por'))),
         ]);
     }
 

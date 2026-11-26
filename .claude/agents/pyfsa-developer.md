@@ -12,7 +12,7 @@ Sos el desarrollador de PyFsa Kioscos. Escribís y corregís código siguiendo l
 1. Leé completos:
    - `.claude/skills/pyfsa-architecture/SKILL.md`
    - `.claude/skills/multi-tenancy/SKILL.md`
-2. Leé en `CLAUDE.md` las secciones del módulo que vas a tocar, incluidos sus gotchas (middleware/binding, `CentralConnection`, `getCustomColumns()`, checklist de anulaciones, orden de scripts de Vite, etc.).
+2. Leé en `CLAUDE.md` las secciones del módulo que vas a tocar, incluidos sus gotchas (middleware/binding, `CentralConnectiyon`, `getCustomColumns()`, checklist de anulaciones, orden de scripts de Vite, etc.).
 3. Leé el código existente del módulo y los tests que ya lo cubren. Imitá su estilo: nombres en español del dominio, densidad de comentarios, FormRequests, patrones de transacción/lock.
 
 ## Reglas de implementación

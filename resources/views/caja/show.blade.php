@@ -121,6 +121,7 @@
                             <th class="py-2 pr-4">Tipo</th>
                             <th class="py-2 pr-4">Concepto</th>
                             <th class="py-2 pr-4">Monto</th>
+                            <th class="py-2 pr-4">Registró</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -132,6 +133,7 @@
                                 <td class="py-2 pr-4 {{ $movimiento->tipo === \App\Models\MovimientoCaja::TIPO_EGRESO ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]' }}">
                                     {{ $movimiento->tipo === \App\Models\MovimientoCaja::TIPO_EGRESO ? '-' : '+' }}{{ number_format((float) $movimiento->monto, 2) }}
                                 </td>
+                                <td class="py-2 pr-4">{{ $usuarios->get($movimiento->user_id)?->name ?? '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

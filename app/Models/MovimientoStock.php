@@ -26,12 +26,28 @@ class MovimientoStock extends Model
     // resto del sistema.
     public const TIPO_ANULACION_VENTA = 'anulacion_venta';
 
+    // Ajuste manual (rotura, vencimiento, robo, conteo) — cantidad con signo,
+    // calculada por ProductoController::ajustarStock() como diferencia entre
+    // el stock real contado y stockActual(). Cuenta como stock real en
+    // cualquier suma de movimientos (ningún reporte filtra por tipo).
+    public const TIPO_AJUSTE = 'ajuste';
+
+    /** Motivos admitidos en un ajuste (valor guardado => etiqueta). */
+    public const MOTIVOS_AJUSTE = [
+        'rotura' => 'Rotura',
+        'vencimiento' => 'Vencimiento',
+        'robo_faltante' => 'Robo o faltante',
+        'correccion_conteo' => 'Corrección de conteo',
+        'otro' => 'Otro',
+    ];
+
     protected $table = 'movimientos_stock';
 
     protected $fillable = [
         'producto_id',
         'tipo',
         'cantidad',
+        'motivo',
         'user_id',
     ];
 

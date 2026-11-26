@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AjustarStockRequest;
 use App\Http\Requests\ProductoRequest;
 use App\Http\Requests\ReponerStockRequest;
 use App\Models\MovimientoStock;
 use App\Models\Producto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProductoController extends Controller
@@ -212,5 +215,52 @@ class ProductoController extends Controller
         ]);
 
         return redirect()->route('productos.index')->with('status', 'Stock repuesto correctamente.');
+    }
+
+    /**
+     * Ajuste manual de stock (rotura, vencimiento, robo, conteo). El
+     * kiosquero carga el stock REAL CONTADO, no un delta: se calcula la
+     * diferencia contra stockActual() y se crea UN movimiento con esa
+     * cantidad (positiva o negativa). Sin diferencia no se crea nada.
+     *
+     * Transaccional con lockForUpdate() sobre el producto — mismo patrón
+     * que VentaController: una venta concurrente toma el mismo lock, así
+     * el stockActual() contra el que se calcula la diferencia no se pisa
+     * con otra escritura. Dueño-only (sub-grupo EnsureUserIsDueno).
+     * controla_stock se re-chequea ya con el lock tomado.
+     */
+    public function ajustarStock(AjustarStockRequest $request, Producto $producto): RedirectResponse
+    {
+        $contado = (int) $request->validated('stock_contado');
+        $motivo = $request->validated('motivo');
+
+        $diferencia = DB::transaction(function () use ($producto, $contado, $motivo) {
+            $bloqueado = Producto::query()->lockForUpdate()->findOrFail($producto->id);
+
+            if (! $bloqueado->controla_stock) {
+                throw ValidationException::withMessages([
+                    'stock_contado' => 'Este artículo no controla stock, no se puede ajustar.',
+                ]);
+            }
+
+            $diferencia = $contado - $bloqueado->stockActual();
+
+            if ($diferencia !== 0) {
+                $bloqueado->movimientos()->create([
+                    'tipo' => MovimientoStock::TIPO_AJUSTE,
+                    'cantidad' => $diferencia,
+                    'motivo' => $motivo,
+                    'user_id' => auth()->id(),
+                ]);
+            }
+
+            return $diferencia;
+        });
+
+        if ($diferencia === 0) {
+            return redirect()->route('productos.index')->with('status', 'El stock ya coincide con lo contado: no se registró ningún ajuste.');
+        }
+
+        return redirect()->route('productos.index')->with('status', 'Stock ajustado correctamente ('.($diferencia > 0 ? '+' : '').$diferencia.' unidades).');
     }
 }

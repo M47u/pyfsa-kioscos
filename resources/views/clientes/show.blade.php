@@ -8,7 +8,12 @@
 @section('content')
     <div class="flex items-center justify-between mb-6">
         <h1 class="text-lg font-medium">{{ $cliente->nombre }}</h1>
-        <a href="{{ route('clientes.index') }}" class="text-sm underline">Volver a clientes</a>
+        <div class="flex items-center gap-4">
+            @if (auth()->user()->esDueno())
+                <a href="{{ route('clientes.edit', $cliente) }}" class="text-sm underline">Editar</a>
+            @endif
+            <a href="{{ route('clientes.index') }}" class="text-sm underline">Volver a clientes</a>
+        </div>
     </div>
 
     <x-status-banner />
@@ -128,6 +133,7 @@
                     <th class="py-2 pr-4">Fecha</th>
                     <th class="py-2 pr-4">Tipo</th>
                     <th class="py-2 pr-4">Monto</th>
+                    <th class="py-2 pr-4">Registró</th>
                     @if ($esDueno)
                         <th class="py-2"></th>
                     @endif
@@ -147,11 +153,17 @@
                                 <span class="ml-1 rounded-sm bg-[#fff2f2] dark:bg-[#1D0002] text-[#F53003] dark:text-[#FF4433] px-1.5 py-0.5 text-xs font-medium">
                                     Anulado
                                 </span>
+                                @if ($movimiento['anulado_por'] ?? null)
+                                    <span class="text-xs opacity-70">por {{ $usuarios->get($movimiento['anulado_por'])?->name ?? '—' }}</span>
+                                @endif
                             @endif
                         </td>
                         <td class="py-2 pr-4 {{ ($movimiento['anulado'] ?? false) ? 'line-through' : '' }} {{ $movimiento['tipo'] === 'venta' ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]' }}">
                             {{ $movimiento['tipo'] === 'venta' ? '+' : '-' }}{{ number_format($movimiento['monto'], 2) }}
                         </td>
+                        {{-- users es central: nombre resuelto en el controller
+                             (User::porIds, withTrashed). --}}
+                        <td class="py-2 pr-4">{{ $usuarios->get($movimiento['user_id'])?->name ?? '—' }}</td>
                         @if ($esDueno)
                             <td class="py-2">
                                 @if ($movimiento['tipo'] === 'pago' && ! ($movimiento['anulado'] ?? false))
@@ -167,7 +179,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $esDueno ? 4 : 3 }}" class="py-4 text-center text-sm opacity-70">
+                        <td colspan="{{ $esDueno ? 5 : 4 }}" class="py-4 text-center text-sm opacity-70">
                             Este cliente todavía no tiene movimientos de cuenta corriente.
                         </td>
                     </tr>

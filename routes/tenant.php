@@ -95,6 +95,13 @@ Route::middleware([
 
         Route::resource('productos', ProductoController::class)->except(['show', 'destroy']);
         Route::post('productos/{producto}/reponer', [ProductoController::class, 'reponerStock'])->name('productos.reponer');
+        Route::post('productos/{producto}/ajustar', [ProductoController::class, 'ajustarStock'])->name('productos.ajustar');
+
+        // Editar cliente (dueño-only: el límite de crédito es una decisión
+        // del dueño). Rutas explícitas acá adentro en vez de ampliar el
+        // resource compartido de arriba — ver ClienteController::edit().
+        Route::get('clientes/{cliente}/edit', [ClienteController::class, 'edit'])->name('clientes.edit');
+        Route::put('clientes/{cliente}', [ClienteController::class, 'update'])->name('clientes.update');
 
         Route::resource('usuarios', UsuarioController::class)->only(['index', 'create', 'store', 'destroy']);
         Route::get('usuarios/{usuario}/password', [UsuarioController::class, 'editPassword'])->name('usuarios.password.edit');

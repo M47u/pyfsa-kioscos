@@ -67,6 +67,7 @@
                     <th class="py-2 pr-4">Stock actual</th>
                     <th class="py-2 pr-4">Mínimo</th>
                     <th class="py-2 pr-4">Reponer</th>
+                    <th class="py-2 pr-4">Ajustar</th>
                     <th class="py-2"></th>
                 </tr>
             </thead>
@@ -128,13 +129,56 @@
                                 </form>
                             @endif
                         </td>
+                        <td class="py-2 pr-4">
+                            @if ($producto->controla_stock)
+                                {{-- Ajuste manual (rotura, vencimiento, robo,
+                                     conteo): se carga el stock REAL CONTADO,
+                                     el sistema calcula la diferencia (ver
+                                     ProductoController::ajustarStock). --}}
+                                <details>
+                                    <summary class="cursor-pointer underline text-sm">Ajustar</summary>
+                                    <form
+                                        method="POST"
+                                        action="{{ route('productos.ajustar', $producto) }}"
+                                        class="ajustar-form mt-2 flex flex-col gap-1 w-44"
+                                    >
+                                        @csrf
+                                        <input
+                                            type="number"
+                                            inputmode="numeric"
+                                            name="stock_contado"
+                                            min="0"
+                                            step="1"
+                                            placeholder="Stock real contado"
+                                            required
+                                            class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] bg-white dark:bg-[#161615] text-[#1b1b18] dark:text-[#EDEDEC] px-2 py-1 text-sm"
+                                        >
+                                        <select
+                                            name="motivo"
+                                            class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] bg-white dark:bg-[#161615] text-[#1b1b18] dark:text-[#EDEDEC] px-2 py-1 text-sm"
+                                        >
+                                            <option value="">Motivo (opcional)</option>
+                                            @foreach (\App\Models\MovimientoStock::MOTIVOS_AJUSTE as $valor => $etiqueta)
+                                                <option value="{{ $valor }}">{{ $etiqueta }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button
+                                            type="submit"
+                                            class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] px-3 py-1 text-sm font-medium"
+                                        >
+                                            Ajustar stock
+                                        </button>
+                                    </form>
+                                </details>
+                            @endif
+                        </td>
                         <td class="py-2">
                             <a href="{{ route('productos.edit', $producto) }}" class="underline text-sm">Editar</a>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="py-4 text-center text-sm opacity-70">
+                        <td colspan="9" class="py-4 text-center text-sm opacity-70">
                             No hay artículos cargados todavía.
                         </td>
                     </tr>

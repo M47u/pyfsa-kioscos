@@ -81,6 +81,28 @@ class User extends Authenticatable
     }
 
     /**
+     * Resuelve en PHP el "quién" de las columnas `user_id`/`anulada_por`/...
+     * de las tablas de TENANT (sin FK ni join posible: `users` es central).
+     * UNA query por página, keyed por id — mismo patrón que
+     * Admin\AuditoriaController::index(). withTrashed() para que el
+     * vendedor dado de baja siga apareciendo. Quien no esté en el resultado
+     * (id inexistente) lo resuelve la vista con un fallback.
+     *
+     * @param  iterable<int|null>  $ids
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    public static function porIds(iterable $ids): \Illuminate\Support\Collection
+    {
+        $ids = collect($ids)->filter()->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return static::withTrashed()->whereIn('id', $ids)->get()->keyBy('id');
+    }
+
+    /**
      * El dueño ve todo (Productos, Reportes, Zona horaria, Usuarios) además
      * de Ventas y Clientes. Usado por el gate EnsureUserIsDueno y por el nav
      * para ocultar las secciones dueño-only a un empleado.

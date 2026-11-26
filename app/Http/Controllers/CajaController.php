@@ -8,6 +8,7 @@ use App\Http\Requests\AbrirCajaRequest;
 use App\Http\Requests\CerrarCajaRequest;
 use App\Http\Requests\MovimientoCajaRequest;
 use App\Models\Caja;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +33,7 @@ class CajaController extends Controller
     public function show(): View
     {
         $cajaAbierta = $this->cajaAbierta();
+        $movimientos = $cajaAbierta?->movimientos()->latest()->get() ?? collect();
 
         return view('caja.show', [
             'caja' => $cajaAbierta,
@@ -40,7 +42,9 @@ class CajaController extends Controller
             'totalIngresos' => $cajaAbierta?->totalIngresos() ?? 0.0,
             'totalEgresos' => $cajaAbierta?->totalEgresos() ?? 0.0,
             'efectivoEsperado' => $cajaAbierta?->efectivoEsperadoActual() ?? 0.0,
-            'movimientos' => $cajaAbierta?->movimientos()->latest()->get() ?? collect(),
+            'movimientos' => $movimientos,
+            // Quién cargó cada movimiento (users es central, ver User::porIds()).
+            'usuarios' => User::porIds($movimientos->pluck('user_id')),
             'historial' => Caja::query()->whereNotNull('cerrada_en')->latest('cerrada_en')->limit(10)->get(),
         ]);
     }

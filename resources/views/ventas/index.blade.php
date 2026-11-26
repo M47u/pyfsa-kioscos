@@ -63,6 +63,7 @@
                     <th class="py-2 pr-4">Fecha</th>
                     <th class="py-2 pr-4">Medio de pago</th>
                     <th class="py-2 pr-4">Cliente</th>
+                    <th class="py-2 pr-4">Vendedor</th>
                     <th class="py-2 pr-4">Total</th>
                     <th class="py-2 pr-4">Estado</th>
                     @if ($esDueno)
@@ -76,6 +77,9 @@
                         <td class="py-2 pr-4">{{ $venta->created_at->format('d/m/Y H:i') }}</td>
                         <td class="py-2 pr-4">{{ $venta->etiquetaMedioPago() }}</td>
                         <td class="py-2 pr-4">{{ $venta->cliente?->nombre ?? '—' }}</td>
+                        {{-- users es central: nombre resuelto en el controller
+                             (User::porIds, withTrashed). --}}
+                        <td class="py-2 pr-4">{{ $usuarios->get($venta->user_id)?->name ?? '—' }}</td>
                         <td class="py-2 pr-4 {{ $venta->estaAnulada() ? 'line-through' : '' }}">
                             {{ number_format((float) $venta->total, 2) }}
                         </td>
@@ -87,6 +91,9 @@
                                 >
                                     Anulada
                                 </span>
+                                @if ($venta->anulada_por)
+                                    <span class="text-xs opacity-70">por {{ $usuarios->get($venta->anulada_por)?->name ?? '—' }}</span>
+                                @endif
                             @endif
                             {{-- Offline (ver CLAUDE.md, arquitectura offline):
                                  venta sincronizada desde la cola offline que
@@ -118,7 +125,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $esDueno ? 6 : 5 }}" class="py-4 text-center text-sm opacity-70">
+                        <td colspan="{{ $esDueno ? 7 : 6 }}" class="py-4 text-center text-sm opacity-70">
                             No hay ventas registradas todavía.
                         </td>
                     </tr>

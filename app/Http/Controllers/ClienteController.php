@@ -9,6 +9,7 @@ use App\Http\Requests\ClienteRequest;
 use App\Http\Requests\PagoRequest;
 use App\Models\Cliente;
 use App\Models\Pago;
+use App\Models\User;
 use App\Models\Venta;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -81,6 +82,8 @@ class ClienteController extends Controller
                 'monto' => (float) $venta->total,
                 'fecha' => $venta->created_at,
                 'anulado' => $venta->estaAnulada(),
+                'user_id' => $venta->user_id,
+                'anulado_por' => $venta->anulada_por,
             ]);
 
         $pagos = $cliente->pagos()
@@ -91,6 +94,8 @@ class ClienteController extends Controller
                 'monto' => (float) $pago->monto,
                 'fecha' => $pago->created_at,
                 'anulado' => $pago->estaAnulado(),
+                'user_id' => $pago->user_id,
+                'anulado_por' => $pago->anulado_por,
             ]);
 
         $movimientos = $ventasFiado->concat($pagos)->sortByDesc('fecha')->values();
@@ -98,7 +103,29 @@ class ClienteController extends Controller
         return view('clientes.show', [
             'cliente' => $cliente,
             'movimientos' => $movimientos,
+            // Quién registró/anuló cada movimiento: users es central, se
+            // resuelve en PHP con UNA query (ver User::porIds()).
+            'usuarios' => User::porIds($movimientos->pluck('user_id')->merge($movimientos->pluck('anulado_por'))),
         ]);
+    }
+
+    /**
+     * Editar cliente: dueño-only (el límite de crédito es una decisión del
+     * dueño, ver routes/tenant.php). El saldo NO se expone: es calculado
+     * (Cliente::saldo()), no un dato editable.
+     */
+    public function edit(Cliente $cliente): View
+    {
+        return view('clientes.edit', [
+            'cliente' => $cliente,
+        ]);
+    }
+
+    public function update(ClienteRequest $request, Cliente $cliente): RedirectResponse
+    {
+        $cliente->update($request->validated());
+
+        return redirect()->route('clientes.show', $cliente)->with('status', 'Cliente actualizado correctamente.');
     }
 
     /**
