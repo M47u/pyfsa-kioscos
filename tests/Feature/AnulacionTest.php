@@ -236,4 +236,52 @@ class AnulacionTest extends TenantTestCase
             return $fila !== null && $fila['saldo'] === 1000.0;
         });
     }
+
+    /**
+     * Anular una venta no puede colarse mientras otra transacción (ej. un
+     * ajuste manual) sostiene el lock del producto: el stock quedaría
+     * corrido respecto de lo contado. Una SEGUNDA conexión sostiene el lock
+     * y la anulación tiene que quedar esperando hasta el timeout (misma
+     * técnica que VentaTest). Ojo: hoy esto pasa tanto por el lockForUpdate
+     * explícito de anular() como por el lock que InnoDB toma vía la FK de
+     * movimientos_stock — el test fija el COMPORTAMIENTO, no el mecanismo.
+     */
+    public function test_anular_venta_espera_el_lock_del_producto_de_otra_conexion(): void
+    {
+        $producto = $this->crearProducto(); // stock inicial: 20
+
+        $this->actingAs($this->user)->post(route('ventas.store'), [
+            'medio_pago' => 'efectivo',
+            'items' => [
+                ['producto_id' => $producto->id, 'cantidad' => 3],
+            ],
+        ]);
+
+        $venta = Venta::sole();
+
+        $config = config('database.connections.tenant');
+
+        $segundaConexion = new \PDO(
+            "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=utf8mb4",
+            $config['username'],
+            $config['password']
+        );
+        $segundaConexion->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        $segundaConexion->beginTransaction();
+        $segundaConexion->query("SELECT id FROM productos WHERE id = {$producto->id} FOR UPDATE");
+
+        \Illuminate\Support\Facades\DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->expectExceptionMessageMatches('/Lock wait timeout/i');
+
+            $this->actingAs($this->user)->post(route('ventas.anular', $venta), [
+                'motivo_anulacion' => 'Cargada por error',
+            ]);
+        } finally {
+            $segundaConexion->rollBack();
+        }
+    }
 }

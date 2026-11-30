@@ -168,4 +168,42 @@ class AjusteStockTest extends TenantTestCase
 
         $this->assertSame(3, $producto->fresh()->stockActual());
     }
+
+    /**
+     * Reponer stock no puede colarse mientras otra transacción (ej. un
+     * ajuste manual) sostiene el lock del producto. Una SEGUNDA conexión
+     * sostiene el lock y la reposición tiene que quedar esperando hasta el
+     * timeout (misma técnica que VentaTest). Hoy pasa tanto por el
+     * lockForUpdate explícito como por el lock de la FK de
+     * movimientos_stock — el test fija el COMPORTAMIENTO, no el mecanismo.
+     */
+    public function test_reponer_stock_espera_el_lock_del_producto_de_otra_conexion(): void
+    {
+        $producto = $this->crearProducto(10);
+
+        $config = config('database.connections.tenant');
+
+        $segundaConexion = new \PDO(
+            "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=utf8mb4",
+            $config['username'],
+            $config['password']
+        );
+        $segundaConexion->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        $segundaConexion->beginTransaction();
+        $segundaConexion->query("SELECT id FROM productos WHERE id = {$producto->id} FOR UPDATE");
+
+        \Illuminate\Support\Facades\DB::statement('SET SESSION innodb_lock_wait_timeout = 1');
+
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->expectExceptionMessageMatches('/Lock wait timeout/i');
+
+            $this->actingAs($this->user)->post(route('productos.reponer', $producto), [
+                'cantidad' => 5,
+            ]);
+        } finally {
+            $segundaConexion->rollBack();
+        }
+    }
 }

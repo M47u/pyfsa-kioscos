@@ -131,23 +131,25 @@ class VentaController extends Controller
      *
      * Offline (documento de alcance — ver CLAUDE.md, arquitectura offline):
      * uuid_dispositivo llega tanto de una venta mandada online al toque como
-     * de una que se encoló en IndexedDB y recién ahora sincroniza. Dos
-     * ajustes respecto del camino normal, los dos gateados por la PRESENCIA
-     * de uuid_dispositivo (una venta online normal, sin uuid, no cambia en
-     * nada):
+     * de una que se encoló en IndexedDB y recién ahora sincroniza (el
+     * frontend lo manda SIEMPRE). Dos ajustes respecto del camino normal:
      *
-     * 1. Idempotencia: si ya existe una Venta con este uuid_dispositivo, es
+     * 1. Idempotencia (gateada por la presencia de uuid_dispositivo): si ya existe una Venta con este uuid_dispositivo, es
      *    un reintento de sync (red flaky, doble intento), no una venta
      *    nueva — se responde como éxito sin crear nada. El chequeo de abajo
      *    (antes de la transacción) cubre el caso normal (reintento
      *    secuencial); el catch de QueryException al final cubre la carrera
      *    real de dos intentos casi simultáneos chocando contra la
      *    constraint UNIQUE de la columna, que es la garantía dura.
-     * 2. Stock: una venta offline no pudo validar el stock contra el
+     * 2. Stock (gateado por el header X-Sincronizacion-Cola, NO por el uuid:
+     *    al ser siempre presente, una venta online en vivo con uuid nunca se
+     *    bloqueaba — bug corregido): una venta que viene de la cola offline no pudo validar el stock contra el
      *    servidor en el momento real (el cliente ya se fue con el producto
      *    en mano) — se crea igual aunque deje stock negativo, marcada
      *    sincronizada_con_stock_insuficiente para que el dueño la revise
-     *    (ver ventas/index.blade.php y reportes/index.blade.php).
+     *    (ver ventas/index.blade.php y reportes/index.blade.php). Una venta
+     *    en vivo (sin el header) se bloquea siempre si deja stock negativo.
+     *    Límite aceptado: el header lo pone el cliente.
      */
     public function store(VentaRequest $request): RedirectResponse
     {
@@ -159,7 +161,7 @@ class VentaController extends Controller
         }
 
         try {
-            $this->crearVenta($data, $uuidDispositivo, ! $request->esSincronizacionDeCola());
+            $this->crearVenta($data, $uuidDispositivo, ! $request->esSincronizacionDeCola(), $request->esSincronizacionDeCola());
         } catch (QueryException $e) {
             if ($uuidDispositivo !== null && str_contains($e->getMessage(), 'uuid_dispositivo')) {
                 return redirect()->route('ventas.index')->with('status', 'Venta registrada correctamente.');
@@ -194,9 +196,9 @@ class VentaController extends Controller
     /**
      * @param  array<string, mixed>  $data
      */
-    private function crearVenta(array $data, ?string $uuidDispositivo, bool $exigirCajaAbierta): void
+    private function crearVenta(array $data, ?string $uuidDispositivo, bool $exigirCajaAbierta, bool $relajarStock): void
     {
-        DB::transaction(function () use ($data, $uuidDispositivo, $exigirCajaAbierta) {
+        DB::transaction(function () use ($data, $uuidDispositivo, $exigirCajaAbierta, $relajarStock) {
             // Garantía real de "no se vende sin caja abierta" (el pre-check
             // de VentaRequest es solo UX): lockForUpdate() sobre la caja
             // abierta serializa contra un cierre concurrente
@@ -228,10 +230,10 @@ class VentaController extends Controller
                 ->map(fn ($filas) => (int) $filas->sum('cantidad'));
 
             // sincronizada_con_stock_insuficiente: true si ALGÚN producto del
-            // carrito quedó negativo. Con uuid_dispositivo presente (venta
-            // offline) esto NUNCA bloquea (ver el comentario grande arriba de
-            // store()); sin uuid_dispositivo (venta online normal) el
-            // comportamiento de bloqueo no cambia en nada.
+            // carrito quedó negativo. Si $relajarStock (la venta
+            // viene de la cola offline, header X-Sincronizacion-Cola) esto
+            // NUNCA bloquea (ver el comentario grande arriba de store()); una
+            // venta en vivo, lleve o no uuid_dispositivo, siempre bloquea.
             $stockInsuficiente = false;
 
             foreach ($cantidadesPorProducto as $productoId => $cantidadPedida) {
@@ -249,7 +251,7 @@ class VentaController extends Controller
                 $stockActual = $producto->stockActual();
 
                 if ($cantidadPedida > $stockActual) {
-                    if ($uuidDispositivo === null) {
+                    if (! $relajarStock) {
                         // ValidationException, no una excepción custom: así
                         // Laravel la maneja igual que cualquier otro fallo de
                         // validación de la app (redirect back con el error en
@@ -333,6 +335,18 @@ class VentaController extends Controller
                     'venta' => 'Esta venta ya fue anulada.',
                 ]);
             }
+
+            // Lock explícito de los productos afectados (ids ordenados, mismo
+            // orden que crearVenta) para serializar la reversa con ventas y
+            // ajustes manuales. Hoy la FK movimientos_stock.producto_id ya lo
+            // garantiza (InnoDB toma un lock compartido sobre la fila padre
+            // al insertar, que choca con el FOR UPDATE del ajuste); esto deja
+            // la garantía explícita, sin depender de que esa FK exista.
+            Producto::query()
+                ->whereIn('id', $venta->items->pluck('producto_id')->unique()->sort()->values())
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
             $venta->items->each(function (ItemVenta $item) {
                 $item->producto->movimientos()->create([

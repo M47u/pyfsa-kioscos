@@ -208,11 +208,19 @@ class ProductoController extends Controller
      */
     public function reponerStock(ReponerStockRequest $request, Producto $producto): RedirectResponse
     {
-        $producto->movimientos()->create([
-            'tipo' => MovimientoStock::TIPO_REPOSICION,
-            'cantidad' => $request->validated('cantidad'),
-            'user_id' => auth()->id(),
-        ]);
+        // Mismo lock de producto que ventas y ajustes manuales, explícito.
+        // Hoy la FK movimientos_stock.producto_id ya serializa el insert
+        // contra el FOR UPDATE del ajuste (lock compartido sobre la fila
+        // padre); esto deja la garantía sin depender de esa FK.
+        DB::transaction(function () use ($request, $producto) {
+            Producto::query()->whereKey($producto->id)->lockForUpdate()->firstOrFail();
+
+            $producto->movimientos()->create([
+                'tipo' => MovimientoStock::TIPO_REPOSICION,
+                'cantidad' => $request->validated('cantidad'),
+                'user_id' => auth()->id(),
+            ]);
+        });
 
         return redirect()->route('productos.index')->with('status', 'Stock repuesto correctamente.');
     }

@@ -30,8 +30,9 @@ class VentaRequest extends FormRequest
      * Header que agrega SOLO sincronizarPendientes() (resources/js/offline.js)
      * al reintentar una venta de la cola offline. uuid_dispositivo no sirve
      * para distinguir: el frontend lo manda SIEMPRE, también en el envío en
-     * vivo. Una venta que viene de la cola nunca se rechaza por caja
-     * cerrada (decisión offline, ver CLAUDE.md): el cliente ya se fue con
+     * vivo. Es el discriminador de "viene de la cola offline": esa venta
+     * nunca se rechaza por caja cerrada NI por stock insuficiente
+     * (decisión offline, ver CLAUDE.md; el header lo pone el cliente, límite aceptado): el cliente ya se fue con
      * el producto y la caja pudo cerrarse mientras no había señal.
      */
     public const HEADER_SINCRONIZACION_COLA = 'X-Sincronizacion-Cola';
@@ -99,9 +100,10 @@ class VentaRequest extends FormRequest
      * carrera vive en VentaController::store, que vuelve a calcular el
      * stock con lockForUpdate() DENTRO de la transacción.
      *
-     * Offline (ver CLAUDE.md, arquitectura offline): si la request trae
-     * uuid_dispositivo (viene de la cola offline), este chequeo entero se
-     * salta — decisión de negocio confirmada: una venta offline no pudo
+     * Offline (ver CLAUDE.md, arquitectura offline): si la request viene de
+     * la cola offline (header X-Sincronizacion-Cola, esSincronizacionDeCola();
+     * NO la presencia de uuid_dispositivo, que se manda siempre), este
+     * chequeo entero se salta — decisión de negocio confirmada: una venta offline no pudo
      * validar el stock contra el servidor en el momento real de la venta
      * (el cliente ya se fue con el producto en mano), así que nunca se
      * rechaza acá. VentaController::store es quien decide, con el mismo
@@ -117,7 +119,7 @@ class VentaRequest extends FormRequest
                 $validator->errors()->add('caja', VentaController::MENSAJE_CAJA_CERRADA);
             }
 
-            if ($this->filled('uuid_dispositivo')) {
+            if ($this->esSincronizacionDeCola()) {
                 return;
             }
 

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Hash;
  * "Usuarios"). Ver UsuarioController — dueño-only, sin edición ni baja en
  * esta primera versión.
  */
-class UsuarioTest extends TenantTestCase
+class GestionUsuariosTest extends TenantTestCase
 {
     public function test_dueno_da_de_alta_un_empleado(): void
     {

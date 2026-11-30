@@ -300,8 +300,9 @@ class VentaTest extends TenantTestCase
 
     /**
      * Decisión de negocio confirmada (ver CLAUDE.md, arquitectura offline):
-     * una venta offline no pudo validar el stock contra el servidor en el
-     * momento real (el cliente ya se fue con el producto en mano) — se
+     * una venta de la COLA offline (header X-Sincronizacion-Cola) no pudo
+     * validar el stock contra el servidor en el momento real (el cliente ya
+     * se fue con el producto en mano) — se
      * crea igual aunque deje stock negativo, marcada
      * sincronizada_con_stock_insuficiente, a diferencia de una venta online
      * equivalente (sin uuid_dispositivo, ver el test de regresión de abajo).
@@ -310,7 +311,7 @@ class VentaTest extends TenantTestCase
     {
         $producto = $this->crearProducto(); // stock inicial: 20
 
-        $response = $this->actingAs($this->user)->post(route('ventas.store'), [
+        $response = $this->actingAs($this->user)->withHeader('X-Sincronizacion-Cola', '1')->post(route('ventas.store'), [
             'medio_pago' => 'efectivo',
             'uuid_dispositivo' => '33333333-3333-4333-8333-333333333333',
             'items' => [
@@ -327,6 +328,29 @@ class VentaTest extends TenantTestCase
             'sincronizada_con_stock_insuficiente' => true,
         ]);
         $this->assertSame(-5, $producto->fresh()->stockActual());
+    }
+
+    /**
+     * Regresión del bug: el frontend manda uuid_dispositivo SIEMPRE (también
+     * en el envío en vivo), así que no discrimina "viene de la cola". Una
+     * venta CON uuid pero SIN el header X-Sincronizacion-Cola se bloquea si
+     * deja stock negativo.
+     */
+    public function test_venta_en_vivo_con_uuid_y_sin_header_que_deja_stock_negativo_se_bloquea(): void
+    {
+        $producto = $this->crearProducto(); // stock inicial: 20
+
+        $response = $this->actingAs($this->user)->post(route('ventas.store'), [
+            'medio_pago' => 'efectivo',
+            'uuid_dispositivo' => '77777777-7777-4777-8777-777777777777',
+            'items' => [
+                ['producto_id' => $producto->id, 'cantidad' => 25],
+            ],
+        ]);
+
+        $response->assertSessionHasErrors('items');
+        $this->assertSame(0, Venta::count());
+        $this->assertSame(20, $producto->fresh()->stockActual());
     }
 
     /**
