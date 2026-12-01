@@ -46,12 +46,23 @@ class ClienteController extends Controller
      */
     public function store(ClienteRequest $request): RedirectResponse|JsonResponse
     {
-        $cliente = Cliente::create($request->validated());
+        $datos = $request->validated();
+
+        // Solo el dueño fija el límite de crédito (decisión 1/12/2026): esta
+        // ruta es compartida con el empleado, así que cualquier valor que
+        // mande se ignora y el cliente nace con límite 0 (sin fiado).
+        if (! auth()->user()->esDueno()) {
+            $datos['limite_credito'] = 0;
+        }
+
+        $cliente = Cliente::create($datos);
 
         if (request()->wantsJson()) {
             return response()->json([
                 'id' => $cliente->id,
                 'nombre' => $cliente->nombre,
+                // El POS arma data-limite con esto (aviso "sin crédito").
+                'limite_credito' => (float) $cliente->limite_credito,
             ], 201);
         }
 

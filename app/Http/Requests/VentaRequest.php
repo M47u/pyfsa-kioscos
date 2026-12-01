@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\Http\Controllers\VentaController;
 use App\Models\Caja;
+use App\Models\Cliente;
 use App\Models\Producto;
 use App\Models\Venta;
 use Illuminate\Foundation\Http\FormRequest;
@@ -121,6 +122,19 @@ class VentaRequest extends FormRequest
 
             if ($this->esSincronizacionDeCola()) {
                 return;
+            }
+
+            // Pre-check de UX: límite 0 = no se le fía (la garantía real, con
+            // lock, está en VentaController::crearVenta). La cola offline ya
+            // salió arriba: nunca se rechaza.
+            if ($this->input('medio_pago') === Venta::MEDIO_PAGO_FIADO
+                && is_scalar($this->input('cliente_id'))
+                && ! $validator->errors()->has('cliente_id')) {
+                $cliente = Cliente::find($this->input('cliente_id'));
+
+                if ($cliente !== null && (float) $cliente->limite_credito <= 0) {
+                    $validator->errors()->add('cliente_id', VentaController::MENSAJE_CLIENTE_SIN_CREDITO);
+                }
             }
 
             $items = $this->input('items');

@@ -332,7 +332,7 @@ class PerfilTest extends TenantTestCase
         $this->actingAs($this->user)
             ->withHeaders(['X-Sincronizacion-Cola' => '1', 'Accept' => 'application/json'])
             ->post(route('ventas.store'), $payload)
-            ->assertRedirect(route('ventas.index'));
+            ->assertCreated(); // con Accept: JSON la venta responde 201 (ver VentaController::respuestaVentaRegistrada)
 
         $this->assertSame(1, Venta::count());
     }

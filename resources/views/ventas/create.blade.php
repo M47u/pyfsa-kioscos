@@ -232,9 +232,12 @@
                 >
                     <option value="">-- Seleccionar cliente --</option>
                     @foreach ($clientes as $cliente)
-                        <option value="{{ $cliente->id }}">{{ $cliente->nombre }}</option>
+                        <option value="{{ $cliente->id }}" data-limite="{{ (float) $cliente->limite_credito }}">{{ $cliente->nombre }}</option>
                     @endforeach
                 </select>
+                <p id="cliente-sin-credito-aviso" hidden class="mt-1 text-xs text-[#F53003] dark:text-[#FF4433]">
+                    Este cliente no tiene crédito habilitado (límite 0). Cargale un límite en su ficha para poder fiarle.
+                </p>
 
                 <button type="button" id="mostrar-nuevo-cliente-btn" class="mt-1 text-xs underline">
                     + Crear cliente nuevo
@@ -253,6 +256,19 @@
                         placeholder="Teléfono (opcional)"
                         class="w-full rounded-sm border border-[#19140035] dark:border-[#3E3E3A] bg-white dark:bg-[#161615] text-[#1b1b18] dark:text-[#EDEDEC] px-3 py-2 text-sm"
                     >
+                    {{-- Solo el dueño fija el límite (ClienteController::store lo fuerza a 0 para un empleado). --}}
+                    @if (auth()->user()->esDueno())
+                        <input
+                            type="number"
+                            id="nuevo-cliente-limite"
+                            min="0"
+                            step="0.01"
+                            placeholder="Límite de crédito"
+                            aria-label="Límite de crédito"
+                            class="w-full rounded-sm border border-[#19140035] dark:border-[#3E3E3A] bg-white dark:bg-[#161615] text-[#1b1b18] dark:text-[#EDEDEC] px-3 py-2 text-sm"
+                        >
+                        <p class="text-xs opacity-70">Con 0 no se le puede fiar.</p>
+                    @endif
                     <div class="flex gap-2">
                         <button type="button" id="crear-cliente-btn" class="rounded-sm bg-[#1b1b18] dark:bg-[#eeeeec] text-white dark:text-[#1C1C1A] px-3 py-1.5 text-sm font-medium">
                             Crear y seleccionar
@@ -413,6 +429,8 @@
             const nuevoClienteForm = document.getElementById('nuevo-cliente-form');
             const nuevoClienteNombre = document.getElementById('nuevo-cliente-nombre');
             const nuevoClienteTelefono = document.getElementById('nuevo-cliente-telefono');
+            const nuevoClienteLimite = document.getElementById('nuevo-cliente-limite');
+            const clienteSinCreditoAviso = document.getElementById('cliente-sin-credito-aviso');
             const crearClienteBtn = document.getElementById('crear-cliente-btn');
             const cancelarNuevoClienteBtn = document.getElementById('cancelar-nuevo-cliente-btn');
             const nuevoClienteError = document.getElementById('nuevo-cliente-error');
@@ -666,7 +684,9 @@
                 const vacio = isNaN(montoEfectivo);
                 const insuficiente = !vacio && centavos(montoEfectivo) < centavos(totalActual);
 
-                vueltoSpan.textContent = (vacio ? 0 : (centavos(montoEfectivo) - centavos(totalActual)) / 100).toFixed(2);
+                // Nunca negativo: con monto insuficiente el aviso de abajo
+                // ya explica qué falta, un "Vuelto: $-1000" confunde.
+                vueltoSpan.textContent = (vacio || insuficiente ? 0 : (centavos(montoEfectivo) - centavos(totalActual)) / 100).toFixed(2);
                 vueltoSpan.classList.toggle('text-[#F53003]', insuficiente);
                 vueltoSpan.classList.toggle('dark:text-[#FF4433]', insuficiente);
                 montoInsuficienteMsg.hidden = !insuficiente;
@@ -703,6 +723,11 @@
                     && (isNaN(montoEfectivo) || centavos(montoEfectivo) < centavos(totalActual));
                 const faltaCliente = medioPagoActual === 'fiado' && !clienteSelect.value;
 
+                // Aviso informativo (no bloquea: el servidor decide, y una
+                // venta de la cola offline nunca se rechaza por esto).
+                const limite = clienteSelect.selectedOptions[0]?.dataset.limite;
+                clienteSinCreditoAviso.hidden = !(clienteSelect.value && limite !== undefined && parseFloat(limite) <= 0);
+
                 registrarBtn.disabled = !CAJA_ABIERTA || carrito.length === 0 || !medioPagoActual || efectivoInsuficiente || faltaCliente;
             }
 
@@ -716,6 +741,7 @@
                 nuevoClienteForm.hidden = true;
                 nuevoClienteNombre.value = '';
                 nuevoClienteTelefono.value = '';
+                if (nuevoClienteLimite) nuevoClienteLimite.value = '';
                 nuevoClienteError.hidden = true;
             });
 
@@ -739,7 +765,14 @@
                             'Content-Type': 'application/json',
                             'X-CSRF-TOKEN': ventaForm.querySelector('input[name="_token"]').value,
                         },
-                        body: JSON.stringify({ nombre, telefono: nuevoClienteTelefono.value.trim() || null }),
+                        // Límite vacío = 0 (ClienteRequest lo normaliza igual). Un
+                        // empleado no ve el input (nuevoClienteLimite null) y el
+                        // servidor fuerza 0 igual.
+                        body: JSON.stringify({
+                            nombre,
+                            telefono: nuevoClienteTelefono.value.trim() || null,
+                            limite_credito: (nuevoClienteLimite?.value ?? '').trim() === '' ? 0 : nuevoClienteLimite.value,
+                        }),
                     });
 
                     if (!respuesta.ok) {
@@ -755,12 +788,14 @@
                     const option = document.createElement('option');
                     option.value = cliente.id;
                     option.textContent = cliente.nombre;
+                    option.dataset.limite = String(parseFloat(cliente.limite_credito) || 0);
                     clienteSelect.appendChild(option);
                     clienteSelect.value = String(cliente.id);
 
                     nuevoClienteForm.hidden = true;
                     nuevoClienteNombre.value = '';
                     nuevoClienteTelefono.value = '';
+                    if (nuevoClienteLimite) nuevoClienteLimite.value = '';
                     nuevoClienteError.hidden = true;
                     actualizarEstadoBoton();
                 } catch (error) {
@@ -1421,7 +1456,24 @@
                 ventaEnVuelo = false;
 
                 if (resultado.estado === 'enviada') {
-                    mostrarFeedback('exito', mensajeExito(totalCobrado, medioCobrado, montoRecibido));
+                    // Fiado por encima del límite de crédito: la venta se
+                    // registró igual (no bloquea), pero el cajero tiene que
+                    // enterarse en el momento — el servidor la manda en el
+                    // JSON (ver VentaController::respuestaVentaRegistrada).
+                    let advertencia = null;
+                    try {
+                        const cuerpo = await resultado.response.json();
+                        advertencia = cuerpo && cuerpo.advertencia ? cuerpo.advertencia : null;
+                    } catch (error) {
+                        // Sin cuerpo JSON: no hay advertencia que mostrar.
+                    }
+
+                    const exito = mensajeExito(totalCobrado, medioCobrado, montoRecibido);
+                    if (advertencia) {
+                        mostrarFeedback('advertencia', `${exito} — Atención: ${advertencia}`);
+                    } else {
+                        mostrarFeedback('exito', exito);
+                    }
                     resetearParaProximaVenta();
                     return;
                 }

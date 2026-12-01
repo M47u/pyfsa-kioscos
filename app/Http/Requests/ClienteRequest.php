@@ -40,7 +40,7 @@ class ClienteRequest extends FormRequest
         return [
             'nombre' => ['required', 'string', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:255'],
-            'limite_credito' => ['nullable', 'numeric', 'min:0'],
+            'limite_credito' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
         ];
     }
 }

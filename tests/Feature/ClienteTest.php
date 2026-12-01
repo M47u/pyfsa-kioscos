@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Cliente;
+use App\Models\User;
 use App\Models\Venta;
 
 class ClienteTest extends TenantTestCase
@@ -80,6 +81,69 @@ class ClienteTest extends TenantTestCase
         $response->assertCreated();
         $response->assertJsonPath('nombre', 'Cliente Rápido');
         $this->assertDatabaseHas('clientes', ['nombre' => 'Cliente Rápido']);
+    }
+
+    public function test_json_devuelve_el_limite_de_credito_del_cliente_creado(): void
+    {
+        $this->actingAs($this->user)->postJson(route('clientes.store'), ['nombre' => 'Con Límite', 'limite_credito' => 5000])
+            ->assertCreated()
+            ->assertJsonPath('limite_credito', 5000);
+    }
+
+    public function test_dueno_conserva_el_limite_de_credito_al_crear_cliente(): void
+    {
+        $this->actingAs($this->user)->post(route('clientes.store'), ['nombre' => 'Del Dueño', 'limite_credito' => 5000]);
+
+        $this->assertDatabaseHas('clientes', ['nombre' => 'Del Dueño', 'limite_credito' => 5000]);
+    }
+
+    public function test_empleado_no_puede_fijar_limite_de_credito_por_html(): void
+    {
+        $empleado = User::factory()->create(['comercio_id' => $this->comercio->id, 'rol' => User::ROL_EMPLEADO]);
+
+        $this->actingAs($empleado)
+            ->post(route('clientes.store'), ['nombre' => 'Del Empleado', 'limite_credito' => 5000])
+            ->assertRedirect(route('clientes.index'));
+
+        $this->assertDatabaseHas('clientes', ['nombre' => 'Del Empleado', 'limite_credito' => 0]);
+    }
+
+    public function test_empleado_no_puede_fijar_limite_de_credito_por_json(): void
+    {
+        $empleado = User::factory()->create(['comercio_id' => $this->comercio->id, 'rol' => User::ROL_EMPLEADO]);
+
+        $this->actingAs($empleado)
+            ->postJson(route('clientes.store'), ['nombre' => 'Rápido Empleado', 'limite_credito' => 5000])
+            ->assertCreated()
+            ->assertJsonPath('limite_credito', 0);
+
+        $this->assertDatabaseHas('clientes', ['nombre' => 'Rápido Empleado', 'limite_credito' => 0]);
+    }
+
+    public function test_empleado_no_ve_el_campo_limite_de_credito_en_alta_ni_en_pos(): void
+    {
+        $empleado = User::factory()->create(['comercio_id' => $this->comercio->id, 'rol' => User::ROL_EMPLEADO]);
+
+        $this->actingAs($empleado)->get(route('clientes.create'))
+            ->assertOk()
+            ->assertDontSee('name="limite_credito"', false);
+
+        $this->actingAs($empleado)->get(route('ventas.create'))
+            ->assertOk()
+            ->assertDontSee('id="nuevo-cliente-limite"', false);
+
+        // El dueño sí lo ve en los dos lugares.
+        $this->actingAs($this->user)->get(route('clientes.create'))->assertSee('name="limite_credito"', false);
+        $this->actingAs($this->user)->get(route('ventas.create'))->assertSee('id="nuevo-cliente-limite"', false);
+    }
+
+    public function test_limite_de_credito_enorme_es_error_de_validacion_no_500(): void
+    {
+        $this->actingAs($this->user)
+            ->post(route('clientes.store'), ['nombre' => 'Enorme', 'limite_credito' => 999999999999])
+            ->assertSessionHasErrors('limite_credito');
+
+        $this->assertDatabaseMissing('clientes', ['nombre' => 'Enorme']);
     }
 
     /**

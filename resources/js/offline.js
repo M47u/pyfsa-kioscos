@@ -153,6 +153,13 @@ export async function contarPendientes() {
  * (Una sesión vencida con Accept: application/json responde 401, y un CSRF
  * vencido 419: ya no son response.ok.)
  *
+ * Sin redirect: una VENTA se confirma SOLO con 201 + content-type JSON (lo
+ * que responde VentaController::respuestaVentaRegistrada). Un 200 genérico
+ * (portal cautivo, proxy) NO alcanza: la cola borraría una venta real que
+ * nunca llegó al servidor. Solo se lee el header, el body queda intacto
+ * para el caller (resultado.response.json()). Un PAGO responde siempre un
+ * redirect (302), así que un 2xx sin redirect NO se acepta para pagos.
+ *
  * El destino esperado se deriva de la URL de la acción (no se hardcodea
  * '/ventas'): la venta POSTea a <base>/ventas y aterriza en <base>/ventas;
  * el pago POSTea a <base>/clientes/{id}/pagos y aterriza en
@@ -169,7 +176,12 @@ function escrituraConfirmada(response, tipo, action) {
     }
 
     if (!response.redirected) {
-        return true;
+        if (tipo !== 'venta') {
+            return false;
+        }
+
+        return response.status === 201
+            && (response.headers.get('content-type') || '').includes('application/json');
     }
 
     const ruta = new URL(response.url).pathname;
@@ -241,9 +253,12 @@ export async function enviarOEncolar(form, tipo) {
         // venta online con stock insuficiente) vuelva como JSON parseable
         // ({ errors: {...} }) en vez del redirect-con-flash pensado para un
         // <form> nativo — el caller (ver ventas/create.blade.php y
-        // clientes/show.blade.php) lo necesita para mostrar el mensaje. No
-        // afecta el camino de éxito: ahí el servidor sigue respondiendo un
-        // redirect (302) y fetch lo sigue solo, sin que este header cambie nada.
+        // clientes/show.blade.php) lo necesita para mostrar el mensaje. En el
+        // éxito, una VENTA responde 201 JSON (con la advertencia de límite de
+        // crédito si la hay, ver VentaController::respuestaVentaRegistrada);
+        // un PAGO sigue respondiendo un redirect (302) que fetch sigue solo.
+        // escrituraConfirmada() exige 201 JSON para la venta y el redirect al
+        // destino esperado para el pago.
         const response = await fetch(form.action, {
             method: 'POST',
             credentials: 'same-origin',

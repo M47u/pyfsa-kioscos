@@ -14,6 +14,7 @@ use App\Models\Producto;
 use App\Models\User;
 use App\Models\Venta;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,8 @@ use Illuminate\View\View;
 class VentaController extends Controller
 {
     public const MENSAJE_CAJA_CERRADA = 'La caja está cerrada. Abrila para empezar a vender.';
+
+    public const MENSAJE_CLIENTE_SIN_CREDITO = 'Este cliente no tiene crédito habilitado (límite 0). Cargale un límite en su ficha para poder fiarle.';
 
     /**
      * ?stock_insuficiente=1: usado por el link "Ver ventas" del resumen de
@@ -151,20 +154,20 @@ class VentaController extends Controller
      *    en vivo (sin el header) se bloquea siempre si deja stock negativo.
      *    Límite aceptado: el header lo pone el cliente.
      */
-    public function store(VentaRequest $request): RedirectResponse
+    public function store(VentaRequest $request): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
         $uuidDispositivo = $data['uuid_dispositivo'] ?? null;
 
         if ($uuidDispositivo !== null && Venta::where('uuid_dispositivo', $uuidDispositivo)->exists()) {
-            return redirect()->route('ventas.index')->with('status', 'Venta registrada correctamente.');
+            return $this->respuestaVentaRegistrada($request, null);
         }
 
         try {
             $this->crearVenta($data, $uuidDispositivo, ! $request->esSincronizacionDeCola(), $request->esSincronizacionDeCola());
         } catch (QueryException $e) {
             if ($uuidDispositivo !== null && str_contains($e->getMessage(), 'uuid_dispositivo')) {
-                return redirect()->route('ventas.index')->with('status', 'Venta registrada correctamente.');
+                return $this->respuestaVentaRegistrada($request, null);
             }
 
             throw $e;
@@ -175,6 +178,8 @@ class VentaController extends Controller
         // más a un cliente de confianza (decisión de negocio confirmada).
         // Se chequea DESPUÉS de la transacción para reflejar el saldo ya
         // actualizado con la venta recién creada.
+        $advertencia = null;
+
         if ($data['medio_pago'] === Venta::MEDIO_PAGO_FIADO) {
             $cliente = Cliente::find($data['cliente_id']);
 
@@ -182,15 +187,39 @@ class VentaController extends Controller
                 $saldo = $cliente->saldo();
 
                 if ($cliente->superaLimite($saldo)) {
-                    session()->flash(
-                        'advertencia',
-                        "{$cliente->nombre} superó su límite de crédito (saldo: {$saldo}, límite: {$cliente->limite_credito})."
-                    );
+                    // Mismo formato de dinero que las vistas (number_format(x, 2)).
+                    $saldoTexto = number_format((float) $saldo, 2);
+                    $limiteTexto = number_format((float) $cliente->limite_credito, 2);
+                    $advertencia = "{$cliente->nombre} superó su límite de crédito (saldo: {$saldoTexto}, límite: {$limiteTexto}).";
                 }
             }
         }
 
-        return redirect()->route('ventas.index')->with('status', 'Venta registrada correctamente.');
+        return $this->respuestaVentaRegistrada($request, $advertencia);
+    }
+
+    /**
+     * La pantalla de venta (ventas/create.blade.php vía offline.js) manda
+     * Accept: application/json y lee la respuesta con fetch(). Con un
+     * redirect + flash, fetch seguía el 302 internamente y el GET de
+     * ventas.index consumía la 'advertencia' de límite de crédito: el cajero
+     * nunca la veía al cobrar (bug encontrado en QA E2E, 30/11/2026). Con
+     * JSON la advertencia viaja en el cuerpo. Un form nativo sigue
+     * recibiendo el redirect con flash de siempre. offline.js
+     * (escrituraConfirmada) acepta un 2xx sin redirect como confirmación.
+     */
+    private function respuestaVentaRegistrada(VentaRequest $request, ?string $advertencia): RedirectResponse|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Venta registrada correctamente.',
+                'advertencia' => $advertencia,
+            ], 201);
+        }
+
+        $redirect = redirect()->route('ventas.index')->with('status', 'Venta registrada correctamente.');
+
+        return $advertencia === null ? $redirect : $redirect->with('advertencia', $advertencia);
     }
 
     /**
@@ -206,6 +235,26 @@ class VentaController extends Controller
             // para ventas que vienen de la cola offline — nunca se rechazan.
             if ($exigirCajaAbierta && Caja::whereNull('cerrada_en')->lockForUpdate()->first() === null) {
                 throw ValidationException::withMessages(['caja' => self::MENSAJE_CAJA_CERRADA]);
+            }
+
+            // Límite 0 = no se le fía (decisión del usuario, 1/12/2026).
+            // Garantía real (el pre-check de VentaRequest es solo UX): se
+            // relee el cliente con lock dentro de la transacción. La venta
+            // que viene de la cola offline (relajarStock = header
+            // X-Sincronizacion-Cola) NUNCA se rechaza por esto: se registra y
+            // recibe la advertencia de siempre.
+            if (! $relajarStock && $data['medio_pago'] === Venta::MEDIO_PAGO_FIADO) {
+                $cliente = Cliente::query()->whereKey($data['cliente_id'])->lockForUpdate()->first();
+
+                // null: el cliente se borró entre la validación y el lock;
+                // sin esto se seguiría hasta una FK QueryException (500).
+                if ($cliente === null) {
+                    throw ValidationException::withMessages(['cliente_id' => 'El cliente seleccionado ya no existe.']);
+                }
+
+                if ((float) $cliente->limite_credito <= 0) {
+                    throw ValidationException::withMessages(['cliente_id' => self::MENSAJE_CLIENTE_SIN_CREDITO]);
+                }
             }
 
             $productoIds = collect($data['items'])->pluck('producto_id')->unique();

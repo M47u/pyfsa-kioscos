@@ -299,6 +299,139 @@ class VentaTest extends TenantTestCase
     }
 
     /**
+     * Regresión (QA E2E 30/11/2026): la pantalla de venta usa fetch con
+     * Accept: JSON. Con redirect + flash, el GET que seguía fetch consumía la
+     * advertencia de límite de crédito y el cajero nunca la veía. Ahora viaja
+     * en el cuerpo JSON.
+     */
+    public function test_venta_fiado_json_que_supera_el_limite_devuelve_la_advertencia_en_el_cuerpo(): void
+    {
+        $producto = $this->crearProducto(); // 1200 c/u
+        $cliente = Cliente::create(['nombre' => 'Ramón', 'telefono' => null, 'limite_credito' => 1000]);
+
+        $this->actingAs($this->user)
+            ->postJson(route('ventas.store'), [
+                'medio_pago' => 'fiado',
+                'cliente_id' => $cliente->id,
+                'uuid_dispositivo' => '55555555-5555-4555-8555-555555555555',
+                'items' => [['producto_id' => $producto->id, 'cantidad' => 2]],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('message', 'Venta registrada correctamente.')
+            ->assertJson(fn ($json) => $json->where('advertencia', fn ($texto) => str_contains($texto, 'Ramón superó su límite de crédito'))->etc());
+
+        $this->assertSame(1, Venta::count());
+    }
+
+    // ---- Límite 0 = no se le fía (decisión del usuario, 1/12/2026) ----
+
+    private function payloadFiado(Producto $producto, Cliente $cliente, array $extra = []): array
+    {
+        return $extra + [
+            'medio_pago' => 'fiado',
+            'cliente_id' => $cliente->id,
+            'items' => [['producto_id' => $producto->id, 'cantidad' => 2]],
+        ];
+    }
+
+    public function test_venta_fiado_a_cliente_con_limite_cero_se_rechaza_sin_crear_nada(): void
+    {
+        $producto = $this->crearProducto();
+        $cliente = Cliente::create(['nombre' => 'Sin crédito', 'telefono' => null, 'limite_credito' => 0]);
+        $movimientosAntes = MovimientoStock::count();
+
+        $this->actingAs($this->user)
+            ->post(route('ventas.store'), $this->payloadFiado($producto, $cliente))
+            ->assertSessionHasErrors(['cliente_id' => \App\Http\Controllers\VentaController::MENSAJE_CLIENTE_SIN_CREDITO]);
+
+        $this->assertSame(0, Venta::count());
+        $this->assertSame($movimientosAntes, MovimientoStock::count());
+        $this->assertSame(20, $producto->fresh()->stockActual());
+    }
+
+    public function test_venta_fiado_json_a_cliente_con_limite_cero_devuelve_422(): void
+    {
+        $producto = $this->crearProducto();
+        $cliente = Cliente::create(['nombre' => 'Sin crédito', 'telefono' => null, 'limite_credito' => 0]);
+
+        $this->actingAs($this->user)
+            ->postJson(route('ventas.store'), $this->payloadFiado($producto, $cliente))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('cliente_id');
+
+        $this->assertSame(0, Venta::count());
+    }
+
+    public function test_venta_fiado_de_la_cola_offline_a_cliente_con_limite_cero_se_registra_con_advertencia(): void
+    {
+        $producto = $this->crearProducto();
+        $cliente = Cliente::create(['nombre' => 'Sin crédito', 'telefono' => null, 'limite_credito' => 0]);
+        $payload = $this->payloadFiado($producto, $cliente, ['uuid_dispositivo' => '77777777-7777-4777-8777-777777777777']);
+
+        $this->actingAs($this->user)
+            ->withHeader('X-Sincronizacion-Cola', '1')
+            ->postJson(route('ventas.store'), $payload)
+            ->assertCreated()
+            ->assertJson(fn ($json) => $json->where('advertencia', fn ($texto) => str_contains($texto, 'superó su límite de crédito'))->etc());
+
+        $this->assertSame(1, Venta::count());
+
+        // Reintento con el mismo uuid: no-op exitoso, no duplica.
+        $this->actingAs($this->user)
+            ->withHeader('X-Sincronizacion-Cola', '1')
+            ->postJson(route('ventas.store'), $payload)
+            ->assertCreated();
+
+        $this->assertSame(1, Venta::count());
+    }
+
+    public function test_venta_fiado_a_cliente_con_limite_positivo_que_lo_supera_pasa_con_advertencia(): void
+    {
+        $producto = $this->crearProducto();
+        $cliente = Cliente::create(['nombre' => 'Con crédito', 'telefono' => null, 'limite_credito' => 100]);
+
+        $this->actingAs($this->user)
+            ->postJson(route('ventas.store'), $this->payloadFiado($producto, $cliente))
+            ->assertCreated()
+            ->assertJson(fn ($json) => $json->where('advertencia', fn ($texto) => str_contains($texto, 'superó su límite de crédito'))->etc());
+
+        $this->assertSame(1, Venta::count());
+    }
+
+    public function test_venta_en_efectivo_no_se_ve_afectada_por_la_regla_de_limite_cero(): void
+    {
+        $producto = $this->crearProducto();
+
+        $this->actingAs($this->user)
+            ->postJson(route('ventas.store'), [
+                'medio_pago' => 'efectivo',
+                'items' => [['producto_id' => $producto->id, 'cantidad' => 1]],
+            ])
+            ->assertCreated();
+
+        $this->assertSame(1, Venta::count());
+    }
+
+    public function test_venta_json_sin_problemas_no_trae_advertencia_y_un_reintento_no_duplica(): void
+    {
+        $producto = $this->crearProducto();
+        $payload = [
+            'medio_pago' => 'efectivo',
+            'uuid_dispositivo' => '66666666-6666-4666-8666-666666666666',
+            'items' => [['producto_id' => $producto->id, 'cantidad' => 1]],
+        ];
+
+        $this->actingAs($this->user)->postJson(route('ventas.store'), $payload)
+            ->assertCreated()
+            ->assertJsonPath('advertencia', null);
+
+        $this->actingAs($this->user)->postJson(route('ventas.store'), $payload)
+            ->assertCreated();
+
+        $this->assertSame(1, Venta::count());
+    }
+
+    /**
      * Decisión de negocio confirmada (ver CLAUDE.md, arquitectura offline):
      * una venta de la COLA offline (header X-Sincronizacion-Cola) no pudo
      * validar el stock contra el servidor en el momento real (el cliente ya
