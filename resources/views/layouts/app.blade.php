@@ -90,12 +90,19 @@
     {{-- Fixed, no dentro del <nav>: así aparece en TODAS las páginas por
          igual (login, registro, panel admin, suscripción vencida...),
          sin depender de si esa página tiene nav o no, y sin competir por
-         espacio con el ☰ de mobile ni con "Salir". --}}
+         espacio con el ☰ de mobile ni con "Salir". Excepción: en la
+         pantalla de venta se oculta en mobile (< sm), porque un botón fijo
+         siempre tapa algo del carrito/total al scrollear; el tema elegido
+         en otra pantalla persiste igual (localStorage). --}}
     <button
         type="button"
         id="theme-toggle"
         aria-label="Cambiar modo de visualización"
-        class="fixed bottom-4 right-4 z-30 w-10 h-10 rounded-full border border-[#19140035] dark:border-[#3E3E3A] bg-[#FDFDFC] dark:bg-[#161615] shadow-md flex items-center justify-center text-base"
+        @class([
+            'fixed bottom-4 right-4 z-30 w-10 h-10 rounded-full border border-[#19140035] dark:border-[#3E3E3A] bg-[#FDFDFC] dark:bg-[#161615] shadow-md items-center justify-center text-base',
+            'hidden sm:flex' => request()->routeIs('ventas.create'),
+            'flex' => ! request()->routeIs('ventas.create'),
+        ])
     ></button>
 
     <script>

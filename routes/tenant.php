@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\CajaController;
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\ConfiguracionComercioController;
 use App\Http\Controllers\PanelController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\ProductoController;
@@ -82,6 +83,13 @@ Route::middleware([
         Route::post('/zona-horaria', [ZonaHorariaController::class, 'update'])->name('zona-horaria.update');
 
         Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
+        // Lista exportable (CSV) de clientes que aceptaron promos por WhatsApp.
+        Route::get('/reportes/promos-whatsapp', [ReporteController::class, 'exportarPromosWhatsapp'])->name('reportes.promos-whatsapp');
+
+        // Configuración del comercio: link del canal de WhatsApp + afiche con QR.
+        Route::get('comercio/configuracion', [ConfiguracionComercioController::class, 'edit'])->name('comercio.configuracion.edit');
+        Route::put('comercio/configuracion', [ConfiguracionComercioController::class, 'update'])->name('comercio.configuracion.update');
+        Route::get('comercio/whatsapp-qr', [ConfiguracionComercioController::class, 'qr'])->name('comercio.whatsapp-qr');
 
         // Alta masiva de productos por CSV (gap encontrado por el usuario,
         // no está en el documento de alcance original — ver

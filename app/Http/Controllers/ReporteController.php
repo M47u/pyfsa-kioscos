@@ -9,10 +9,12 @@ use App\Models\Cliente;
 use App\Models\Pago;
 use App\Models\Producto;
 use App\Models\Venta;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReporteController extends Controller
 {
@@ -99,6 +101,68 @@ class ReporteController extends Controller
             'tendenciaPorTramo' => $tendenciaPorTramo,
             'topFinDeSemana' => $topFinDeSemana,
             'topDiasDeSemana' => $topDiasDeSemana,
+            'clientesConPromosWhatsapp' => Cliente::query()->paraPromosWhatsapp()->count(),
+        ]);
+    }
+
+    /**
+     * CSV de clientes que aceptaron promos por WhatsApp (y tienen teléfono),
+     * para que el dueño arme su lista de difusión. `?inactivos=1` deja solo
+     * los que NO compraron en los últimos 30 días (o nunca).
+     *
+     * Todo agregado en SQL (withMax/withCount/withSum con closures), una sola
+     * query: nada de Cliente::saldo() ni consultas por cliente. Las ventas
+     * anuladas no cuentan (whereNull('anulada_en'), ver checklist de
+     * anulaciones en CLAUDE.md). Cualquier medio de pago cuenta como compra,
+     * fiado incluido.
+     *
+     * Formato como la plantilla de importación: separador ';' (Excel regional
+     * AR/PY), BOM UTF-8 para que Excel lea bien los acentos, y coma decimal.
+     */
+    public function exportarPromosWhatsapp(Request $request): StreamedResponse
+    {
+        $desde = now()->subDays(30);
+        $soloInactivos = $request->boolean('inactivos');
+
+        $valida = fn ($query) => $query->whereNull('anulada_en');
+        $recientes = fn ($query) => $query->whereNull('anulada_en')->where('created_at', '>=', $desde);
+
+        $clientes = Cliente::query()
+            ->paraPromosWhatsapp()
+            ->withMax(['ventas as ultima_compra' => $valida], 'created_at')
+            ->withCount(['ventas as compras_ultimos_30_dias' => $recientes])
+            ->withSum(['ventas as total_ultimos_30_dias' => $recientes], 'total')
+            ->when($soloInactivos, fn ($query) => $query->whereDoesntHave('ventas', $recientes))
+            ->orderBy('nombre')
+            ->get();
+
+        // Un nombre/teléfono que arranque con = + - @ se interpretaría como
+        // fórmula al abrir el CSV en Excel: se neutraliza con un apóstrofo.
+        $seguro = fn (string $texto): string => in_array($texto[0] ?? '', ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$texto : $texto;
+
+        $nombreArchivo = $soloInactivos ? 'promos-whatsapp-inactivos.csv' : 'promos-whatsapp.csv';
+
+        return response()->streamDownload(function () use ($clientes, $seguro): void {
+            $salida = fopen('php://output', 'w');
+            fwrite($salida, "\xEF\xBB\xBF");
+            fputcsv($salida, ['nombre', 'telefono', 'ultima_compra', 'compras_ultimos_30_dias', 'total_ultimos_30_dias'], ';');
+
+            foreach ($clientes as $cliente) {
+                fputcsv($salida, [
+                    $seguro((string) $cliente->nombre),
+                    $seguro(trim((string) $cliente->telefono)),
+                    $cliente->ultima_compra ? Carbon::parse($cliente->ultima_compra)->format('Y-m-d') : '',
+                    (int) $cliente->compras_ultimos_30_dias,
+                    number_format((float) ($cliente->total_ultimos_30_dias ?? 0), 2, ',', ''),
+                ], ';');
+            }
+
+            fclose($salida);
+        }, $nombreArchivo, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            // Nombres y teléfonos de clientes: que no quede en la caché del
+            // navegador de una PC compartida del mostrador.
+            'Cache-Control' => 'no-store, private',
         ]);
     }
 

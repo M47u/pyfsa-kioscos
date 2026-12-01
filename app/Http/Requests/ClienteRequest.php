@@ -30,6 +30,10 @@ class ClienteRequest extends FormRequest
         if ($this->input('limite_credito') === null) {
             $this->merge(['limite_credito' => 0]);
         }
+
+        // Checkbox HTML: sin tildar el navegador no manda el campo; ausente
+        // = no aceptó (mismo criterio que controla_stock en ProductoRequest).
+        $this->merge(['acepta_promociones_whatsapp' => $this->boolean('acepta_promociones_whatsapp')]);
     }
 
     /**
@@ -41,6 +45,9 @@ class ClienteRequest extends FormRequest
             'nombre' => ['required', 'string', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:255'],
             'limite_credito' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            // Consentimiento para promos por WhatsApp (Ley 25.326 AR / 6534 PY):
+            // se captura en el mostrador, por eso cualquier rol puede fijarlo al alta.
+            'acepta_promociones_whatsapp' => ['boolean'],
         ];
     }
 }

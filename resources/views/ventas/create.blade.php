@@ -2,7 +2,8 @@
 
 @section('title', 'Nueva venta')
 
-@section('body-class', 'p-6')
+{{-- pb-24: aire abajo para que el botón flotante de modo nocturno (layouts/app) no tape el "Quitar" de la última fila del carrito en mobile. --}}
+@section('body-class', 'p-6 pb-24')
 @section('container-class', 'max-w-2xl mx-auto')
 
 @section('content')
@@ -402,6 +403,10 @@
 
     <script>
         (function () {
+            // Solo para MOSTRAR: mismo formato que number_format($x, 2) de los
+            // listados Blade (25,000.00). Lo que viaja al servidor y las
+            // comparaciones siguen usando números crudos.
+            const formatoDinero = (n) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
             const ventaForm = document.getElementById('venta-form');
             const ventaFeedback = document.getElementById('venta-feedback');
             const productoSearch = document.getElementById('producto-search');
@@ -574,7 +579,7 @@
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'block w-full text-left px-3 py-2 hover:bg-[#f5f5f4] dark:hover:bg-[#1f1f1d]';
-                    btn.textContent = `${producto.nombre} (${producto.codigo_barras ?? 's/código'}) — $${producto.precio_venta.toFixed(2)}`;
+                    btn.textContent = `${producto.nombre} (${producto.codigo_barras ?? 's/código'}) — $${formatoDinero(producto.precio_venta)}`;
                     btn.addEventListener('click', () => agregarProducto(producto));
                     li.appendChild(btn);
                     productoResultados.appendChild(li);
@@ -686,7 +691,7 @@
 
                 // Nunca negativo: con monto insuficiente el aviso de abajo
                 // ya explica qué falta, un "Vuelto: $-1000" confunde.
-                vueltoSpan.textContent = (vacio || insuficiente ? 0 : (centavos(montoEfectivo) - centavos(totalActual)) / 100).toFixed(2);
+                vueltoSpan.textContent = formatoDinero(vacio || insuficiente ? 0 : (centavos(montoEfectivo) - centavos(totalActual)) / 100);
                 vueltoSpan.classList.toggle('text-[#F53003]', insuficiente);
                 vueltoSpan.classList.toggle('dark:text-[#FF4433]', insuficiente);
                 montoInsuficienteMsg.hidden = !insuficiente;
@@ -1071,8 +1076,8 @@
                                 class="cantidad-item w-16 rounded-sm border border-[#19140035] dark:border-[#3E3E3A] bg-white dark:bg-[#161615] text-[#1b1b18] dark:text-[#EDEDEC] px-2 py-1 text-sm"
                             >
                         </td>
-                        <td class="py-2 pr-4">${item.precio.toFixed(2)}</td>
-                        <td class="py-2 pr-4">${subtotal.toFixed(2)}</td>
+                        <td class="py-2 pr-4">${formatoDinero(item.precio)}</td>
+                        <td class="py-2 pr-4">${formatoDinero(subtotal)}</td>
                         <td class="py-2"><button type="button" data-index="${index}" class="quitar-item underline text-sm">Quitar</button></td>
                     `);
                     carritoBody.appendChild(row);
@@ -1100,7 +1105,7 @@
                 carritoVacioMsg.hidden = carrito.length > 0;
                 vaciarCarritoBtn.hidden = carrito.length === 0;
                 totalActual = total;
-                totalSpan.textContent = total.toFixed(2);
+                totalSpan.textContent = formatoDinero(total);
 
                 if (!montoEfectivoWrapper.hidden) {
                     actualizarVuelto();
@@ -1393,7 +1398,7 @@
                 const montoEfectivo = parseFloat(montoEfectivoInput.value);
                 const esEfectivo = medioPagoActual === 'efectivo';
 
-                document.getElementById('cc-total').textContent = totalActual.toFixed(2);
+                document.getElementById('cc-total').textContent = formatoDinero(totalActual);
                 document.getElementById('cc-medio').textContent = ETIQUETAS_MEDIO_PAGO[medioPagoActual] ?? medioPagoActual;
                 document.getElementById('cc-items').textContent = `${unidades} ${unidades === 1 ? 'artículo' : 'artículos'}`;
 
@@ -1401,8 +1406,8 @@
                 // que acá es un número que cubre el total.
                 const recibido = montoEfectivo;
                 document.getElementById('cc-efectivo').hidden = !esEfectivo;
-                document.getElementById('cc-recibido').textContent = esEfectivo ? recibido.toFixed(2) : '';
-                document.getElementById('cc-vuelto').textContent = esEfectivo ? ((centavos(recibido) - centavos(totalActual)) / 100).toFixed(2) : '0.00';
+                document.getElementById('cc-recibido').textContent = esEfectivo ? formatoDinero(recibido) : '';
+                document.getElementById('cc-vuelto').textContent = esEfectivo ? formatoDinero((centavos(recibido) - centavos(totalActual)) / 100) : formatoDinero(0);
 
                 const esFiado = medioPagoActual === 'fiado';
                 document.getElementById('cc-cliente-wrapper').hidden = !esFiado;
@@ -1429,9 +1434,9 @@
             // Mensaje de éxito grande, con el total cobrado y el vuelto en
             // efectivo (si el monto recibido quedó vacío fue cobro "justo").
             function mensajeExito(total, medio, recibido) {
-                let texto = `Venta registrada: $${total.toFixed(2)}`;
+                let texto = `Venta registrada: $${formatoDinero(total)}`;
                 if (medio === 'efectivo' && centavos(recibido) > centavos(total)) {
-                    texto += ` — Vuelto: $${((centavos(recibido) - centavos(total)) / 100).toFixed(2)}`;
+                    texto += ` — Vuelto: $${formatoDinero((centavos(recibido) - centavos(total)) / 100)}`;
                 }
                 return texto;
             }
@@ -1479,7 +1484,7 @@
                 }
 
                 if (resultado.estado === 'encolada') {
-                    mostrarFeedback('advertencia', `Venta de $${totalCobrado.toFixed(2)} guardada localmente, se va a sincronizar sola cuando vuelva la conexión.`);
+                    mostrarFeedback('advertencia', `Venta de $${formatoDinero(totalCobrado)} guardada localmente, se va a sincronizar sola cuando vuelva la conexión.`);
                     resetearParaProximaVenta();
                     return;
                 }

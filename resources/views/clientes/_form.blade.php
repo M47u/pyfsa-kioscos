@@ -24,6 +24,19 @@
     >
 </div>
 
+<div>
+    <label class="flex items-center gap-2 text-sm">
+        <input
+            type="checkbox"
+            name="acepta_promociones_whatsapp"
+            value="1"
+            @checked(old('acepta_promociones_whatsapp', $cliente->acepta_promociones_whatsapp))
+        >
+        Acepta recibir promociones por WhatsApp
+    </label>
+    <p class="mt-1 text-xs opacity-70">Preguntale antes de tildarlo: se usa el teléfono de arriba.</p>
+</div>
+
 {{-- Solo el dueño fija el límite de crédito (ClienteController::store lo fuerza a 0 para un empleado). --}}
 @if (auth()->user()->esDueno())
     <div>

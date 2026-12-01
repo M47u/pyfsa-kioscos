@@ -164,6 +164,23 @@
             <a href="{{ route('productos.index', ['bajo_minimo' => 1]) }}" class="underline text-sm">Ver artículos</a>
         </div>
 
+        {{-- Promos por WhatsApp: solo clientes que aceptaron recibirlas y
+             tienen teléfono cargado. Dos descargas CSV (ver
+             ReporteController::exportarPromosWhatsapp()). --}}
+        <div class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] p-4">
+            <h2 class="text-sm font-medium mb-3">Promos por WhatsApp</h2>
+
+            <p class="text-2xl font-medium">{{ $clientesConPromosWhatsapp }}</p>
+            <p class="text-sm opacity-70 mb-3">
+                {{ $clientesConPromosWhatsapp === 1 ? 'cliente aceptó recibir promos (con teléfono)' : 'clientes aceptaron recibir promos (con teléfono)' }}
+            </p>
+
+            <div class="flex flex-col gap-1 text-sm">
+                <a href="{{ route('reportes.promos-whatsapp') }}" class="underline">Descargar lista (CSV)</a>
+                <a href="{{ route('reportes.promos-whatsapp', ['inactivos' => 1]) }}" class="underline">Descargar solo los que no compran hace 30 días (CSV)</a>
+            </div>
+        </div>
+
         {{-- Offline (documento de alcance — ver CLAUDE.md, arquitectura
              offline): ventas que llegaron por la cola offline dejando stock
              negativo (ver Venta::sincronizada_con_stock_insuficiente),

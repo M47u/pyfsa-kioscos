@@ -30,6 +30,7 @@
         ['ruta' => 'productos.index', 'activo' => 'productos.*', 'label' => 'Artículos', 'dueno' => true, 'grupo' => 'administracion'],
         ['ruta' => 'reportes.index', 'activo' => 'reportes.*', 'label' => 'Reportes', 'dueno' => true, 'grupo' => 'administracion'],
         ['ruta' => 'usuarios.index', 'activo' => 'usuarios.*', 'label' => 'Usuarios', 'dueno' => true, 'grupo' => 'administracion'],
+        ['ruta' => 'comercio.configuracion.edit', 'activo' => 'comercio.*', 'label' => 'Comercio', 'dueno' => true, 'grupo' => 'administracion'],
     ])->filter(fn ($seccion) => ! $seccion['dueno'] || auth()->user()->esDueno());
 
     $seccionesOperacion = $secciones->where('grupo', 'operacion');

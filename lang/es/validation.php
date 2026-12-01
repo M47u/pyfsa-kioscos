@@ -186,6 +186,7 @@ return [
     */
 
     'attributes' => [
+        'acepta_promociones_whatsapp' => 'aceptación de promociones por WhatsApp',
         'archivo' => 'archivo',
         'cantidad' => 'cantidad',
         'cliente_id' => 'cliente',
@@ -222,6 +223,7 @@ return [
         'tipo' => 'tipo',
         'trial_termina_el' => 'fin de la prueba',
         'uuid_dispositivo' => 'identificador del dispositivo',
+        'whatsapp_canal_url' => 'link del canal de WhatsApp',
     ],
 
 ];

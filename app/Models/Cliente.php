@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -13,13 +14,28 @@ class Cliente extends Model
         'nombre',
         'telefono',
         'limite_credito',
+        'acepta_promociones_whatsapp',
     ];
 
     protected function casts(): array
     {
         return [
             'limite_credito' => 'decimal:2',
+            'acepta_promociones_whatsapp' => 'boolean',
         ];
+    }
+
+    /**
+     * Clientes a los que se les puede mandar una promo por WhatsApp: dieron
+     * su consentimiento Y hay un teléfono cargado (sin teléfono no hay a
+     * dónde escribirles). Usado por el export de Reportes y su contador.
+     */
+    public function scopeParaPromosWhatsapp(Builder $query): Builder
+    {
+        return $query
+            ->where('acepta_promociones_whatsapp', true)
+            ->whereNotNull('telefono')
+            ->whereRaw("TRIM(telefono) <> ''");
     }
 
     public function ventas(): HasMany
