@@ -67,18 +67,18 @@
         <table class="w-full text-sm border-collapse">
             <thead>
                 <tr class="text-left border-b border-[#19140035] dark:border-[#3E3E3A]">
-                    <th class="py-2 pr-4">Nombre</th>
-                    <th class="py-2 pr-4">Código de barras</th>
+                    <th class="py-2 px-3">Nombre</th>
+                    <th class="py-2 px-3">Código de barras</th>
                     @if ($esDueno)
-                        <th class="py-2 pr-4">Precio costo</th>
+                        <th class="py-2 px-3">Precio costo</th>
                     @endif
-                    <th class="py-2 pr-4">Precio venta</th>
-                    <th class="py-2 pr-4">Stock actual</th>
-                    <th class="py-2 pr-4">Mínimo</th>
-                    <th class="py-2 pr-4">Reponer</th>
+                    <th class="py-2 px-3">Precio venta</th>
+                    <th class="py-2 px-3">Stock actual</th>
+                    <th class="py-2 px-3">Mínimo</th>
+                    <th class="py-2 px-3">Reponer</th>
                     @if ($esDueno)
-                        <th class="py-2 pr-4">Ajustar</th>
-                        <th class="py-2"></th>
+                        <th class="py-2 px-3">Ajustar</th>
+                        <th class="py-2 px-3"></th>
                     @endif
                 </tr>
             </thead>
@@ -88,28 +88,28 @@
                         $stockActual = $producto->stockActual();
                         $bajoMinimo = $producto->controla_stock && $stockActual < $producto->stock_minimo;
                     @endphp
-                    <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] {{ $bajoMinimo ? 'bg-[#fff2f2] dark:bg-[#1D0002]' : '' }}">
-                        <td class="py-2 pr-4">{{ $producto->nombre }}</td>
-                        <td class="py-2 pr-4">{{ $producto->codigo_barras ?? '—' }}</td>
+                    <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] {{ $bajoMinimo ? 'bg-[#fff2f2] dark:bg-[#1D0002]' : 'even:bg-[#f5f5f4] dark:even:bg-[#1f1f1d]' }}">
+                        <td class="py-2 px-3">{{ $producto->nombre }}</td>
+                        <td class="py-2 px-3">{{ $producto->codigo_barras ?? '—' }}</td>
                         @if ($esDueno)
-                            <td class="py-2 pr-4">{{ number_format((float) $producto->precio_costo, 2) }}</td>
+                            <td class="py-2 px-3">{{ number_format((float) $producto->precio_costo, 2) }}</td>
                         @endif
-                        <td class="py-2 pr-4">{{ number_format((float) $producto->precio_venta, 2) }}</td>
+                        <td class="py-2 px-3">{{ number_format((float) $producto->precio_venta, 2) }}</td>
                         {{-- Sin control de stock: no tiene sentido mostrar un
                              número que el kiosquero decidió no llevar (ver
                              Producto::controla_stock). --}}
                         @if (! $producto->controla_stock)
-                            <td class="py-2 pr-4 text-xs opacity-60">Sin control</td>
+                            <td class="py-2 px-3 text-xs opacity-60">Sin control</td>
                         @else
-                            <td class="py-2 pr-4 {{ $bajoMinimo ? 'text-[#F53003] dark:text-[#FF4433] font-medium' : '' }}">
+                            <td class="py-2 px-3 {{ $bajoMinimo ? 'text-[#F53003] dark:text-[#FF4433] font-medium' : '' }}">
                                 {{ $stockActual }}
                                 @if ($bajoMinimo)
                                     <span class="ml-1 text-xs">(bajo mínimo)</span>
                                 @endif
                             </td>
                         @endif
-                        <td class="py-2 pr-4">{{ $producto->controla_stock ? $producto->stock_minimo : '—' }}</td>
-                        <td class="py-2 pr-4">
+                        <td class="py-2 px-3">{{ $producto->controla_stock ? $producto->stock_minimo : '—' }}</td>
+                        <td class="py-2 px-3">
                             @if ($producto->controla_stock)
                                 {{-- El submit se intercepta en JS (ver el modal
                                      compartido al final de la vista) para pedir
@@ -143,7 +143,7 @@
                             @endif
                         </td>
                         @if ($esDueno)
-                        <td class="py-2 pr-4">
+                        <td class="py-2 px-3">
                             @if ($producto->controla_stock)
                                 {{-- Ajuste manual (rotura, vencimiento, robo,
                                      conteo): se carga el stock REAL CONTADO,
@@ -186,7 +186,7 @@
                                 </details>
                             @endif
                         </td>
-                        <td class="py-2">
+                        <td class="py-2 px-3">
                             <a href="{{ route('productos.edit', $producto) }}" class="underline text-sm">Editar</a>
                         </td>
                         @endif

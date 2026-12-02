@@ -19,3 +19,16 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/*
+ * Tailwind v4 preflight leaves buttons with the default arrow cursor
+ * (v3 used pointer). Restore the hand cursor on every clickable button,
+ * keeping the arrow on disabled ones.
+ */
+@layer base {
+    button:not(:disabled),
+    [role='button']:not(:disabled),
+    summary {
+        cursor: pointer;
+    }
+}
