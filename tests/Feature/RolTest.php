@@ -78,8 +78,8 @@ class RolTest extends TenantTestCase
     {
         $empleado = $this->crearEmpleado();
 
-        $this->actingAs($empleado)->get(route('productos.index'))->assertForbidden();
         $this->actingAs($empleado)->get(route('productos.importar'))->assertForbidden();
+        $this->actingAs($empleado)->get(route('productos.create'))->assertForbidden();
         $this->actingAs($empleado)->get(route('reportes.index'))->assertForbidden();
         $this->actingAs($empleado)->get(route('zona-horaria.edit'))->assertForbidden();
         $this->actingAs($empleado)->get(route('usuarios.index'))->assertForbidden();
@@ -157,5 +157,60 @@ class RolTest extends TenantTestCase
         $this->actingAs($this->user)->get(route('ventas.index'))->assertOk();
         $this->actingAs($this->user)->get(route('clientes.index'))->assertOk();
         $this->actingAs($this->user)->get(route('clientes.show', $cliente))->assertOk();
+    }
+
+    public function test_empleado_ve_los_articulos_sin_costo_y_sin_acciones_de_administracion(): void
+    {
+        $empleado = $this->crearEmpleado();
+        $producto = $this->crearProducto();
+        $producto->update(['precio_costo' => 4321.5]);
+
+        $this->actingAs($empleado)->get(route('productos.index'))
+            ->assertOk()
+            ->assertSee($producto->nombre)
+            ->assertSee(route('productos.reponer', $producto), false)
+            ->assertDontSee('Precio costo')
+            ->assertDontSee('4,321.50')
+            ->assertDontSee(route('productos.ajustar', $producto), false)
+            ->assertDontSee(route('productos.edit', $producto), false)
+            ->assertDontSee(route('productos.create'), false)
+            ->assertDontSee(route('productos.importar'), false);
+
+        // The owner still sees everything.
+        $this->actingAs($this->user)->get(route('productos.index'))
+            ->assertOk()
+            ->assertSee('4,321.50')
+            ->assertSee(route('productos.ajustar', $producto), false)
+            ->assertSee(route('productos.edit', $producto), false);
+    }
+
+    public function test_empleado_puede_reponer_stock_pero_no_ajustar_ni_editar(): void
+    {
+        $empleado = $this->crearEmpleado();
+        $producto = $this->crearProducto();
+        $stockInicial = $producto->stockActual();
+
+        $this->actingAs($empleado)
+            ->post(route('productos.reponer', $producto), ['cantidad' => 5])
+            ->assertRedirect(route('productos.index'));
+
+        $this->assertSame($stockInicial + 5, $producto->stockActual());
+        $this->assertDatabaseHas('movimientos_stock', [
+            'producto_id' => $producto->id,
+            'tipo' => MovimientoStock::TIPO_REPOSICION,
+            'cantidad' => 5,
+            'user_id' => $empleado->id,
+        ]);
+
+        $this->actingAs($empleado)
+            ->post(route('productos.ajustar', $producto), ['stock_contado' => 0])
+            ->assertForbidden();
+        $this->actingAs($empleado)->get(route('productos.edit', $producto))->assertForbidden();
+        $this->actingAs($empleado)
+            ->put(route('productos.update', $producto), ['nombre' => 'Cambiado', 'precio_costo' => 1, 'precio_venta' => 2])
+            ->assertForbidden();
+
+        $this->assertSame($stockInicial + 5, $producto->stockActual());
+        $this->assertNotSame('Cambiado', $producto->fresh()->nombre);
     }
 }

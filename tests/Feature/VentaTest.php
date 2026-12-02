@@ -732,4 +732,21 @@ class VentaTest extends TenantTestCase
 
         $this->assertSame(1, Venta::count());
     }
+
+    public function test_la_pantalla_de_venta_expone_el_saldo_de_fiado_de_cada_cliente(): void
+    {
+        $cliente = Cliente::create(['nombre' => 'Ramon', 'limite_credito' => 20000]);
+        $base = ['cliente_id' => $cliente->id, 'user_id' => $this->user->id];
+
+        Venta::create($base + ['medio_pago' => Venta::MEDIO_PAGO_FIADO, 'total' => 5000]);
+        Venta::create($base + ['medio_pago' => Venta::MEDIO_PAGO_EFECTIVO, 'total' => 700]);
+        Venta::create($base + ['medio_pago' => Venta::MEDIO_PAGO_FIADO, 'total' => 999])
+            ->forceFill(['anulada_en' => now()])->save();
+        \App\Models\Pago::create(['cliente_id' => $cliente->id, 'user_id' => $this->user->id, 'monto' => 1000]);
+
+        // Fiado 5000 - pago 1000; cash and voided sales do not count.
+        $this->actingAs($this->user)->get(route('ventas.create'))
+            ->assertOk()
+            ->assertSee('data-limite="20000" data-saldo="4000"', false);
+    }
 }

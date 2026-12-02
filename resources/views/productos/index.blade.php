@@ -3,8 +3,14 @@
 @section('title', 'Artículos')
 
 @section('content')
+    {{-- Shared with the employee: list + restock only. Cost, create/import,
+         edit and stock adjustment are owner-only (routes enforce it too). --}}
+    @php
+        $esDueno = auth()->user()->esDueno();
+    @endphp
     <div class="flex items-center justify-between mb-6">
         <h1 class="text-lg font-medium">Artículos</h1>
+        @if ($esDueno)
         <div class="flex items-center gap-3">
             <a
                 href="{{ route('productos.importar') }}"
@@ -19,6 +25,7 @@
                 Nuevo artículo
             </a>
         </div>
+        @endif
     </div>
 
     <x-status-banner />
@@ -62,13 +69,17 @@
                 <tr class="text-left border-b border-[#19140035] dark:border-[#3E3E3A]">
                     <th class="py-2 pr-4">Nombre</th>
                     <th class="py-2 pr-4">Código de barras</th>
-                    <th class="py-2 pr-4">Precio costo</th>
+                    @if ($esDueno)
+                        <th class="py-2 pr-4">Precio costo</th>
+                    @endif
                     <th class="py-2 pr-4">Precio venta</th>
                     <th class="py-2 pr-4">Stock actual</th>
                     <th class="py-2 pr-4">Mínimo</th>
                     <th class="py-2 pr-4">Reponer</th>
-                    <th class="py-2 pr-4">Ajustar</th>
-                    <th class="py-2"></th>
+                    @if ($esDueno)
+                        <th class="py-2 pr-4">Ajustar</th>
+                        <th class="py-2"></th>
+                    @endif
                 </tr>
             </thead>
             <tbody>
@@ -80,7 +91,9 @@
                     <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] {{ $bajoMinimo ? 'bg-[#fff2f2] dark:bg-[#1D0002]' : '' }}">
                         <td class="py-2 pr-4">{{ $producto->nombre }}</td>
                         <td class="py-2 pr-4">{{ $producto->codigo_barras ?? '—' }}</td>
-                        <td class="py-2 pr-4">{{ number_format((float) $producto->precio_costo, 2) }}</td>
+                        @if ($esDueno)
+                            <td class="py-2 pr-4">{{ number_format((float) $producto->precio_costo, 2) }}</td>
+                        @endif
                         <td class="py-2 pr-4">{{ number_format((float) $producto->precio_venta, 2) }}</td>
                         {{-- Sin control de stock: no tiene sentido mostrar un
                              número que el kiosquero decidió no llevar (ver
@@ -129,6 +142,7 @@
                                 </form>
                             @endif
                         </td>
+                        @if ($esDueno)
                         <td class="py-2 pr-4">
                             @if ($producto->controla_stock)
                                 {{-- Ajuste manual (rotura, vencimiento, robo,
@@ -175,10 +189,11 @@
                         <td class="py-2">
                             <a href="{{ route('productos.edit', $producto) }}" class="underline text-sm">Editar</a>
                         </td>
+                        @endif
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="py-4 text-center text-sm opacity-70">
+                        <td colspan="{{ $esDueno ? 9 : 6 }}" class="py-4 text-center text-sm opacity-70">
                             No hay artículos cargados todavía.
                         </td>
                     </tr>

@@ -27,7 +27,7 @@
         ['ruta' => 'ventas.index', 'activo' => 'ventas.*', 'label' => 'Ventas', 'dueno' => false, 'grupo' => 'operacion'],
         ['ruta' => 'caja.show', 'activo' => 'caja.*', 'label' => 'Caja', 'dueno' => false, 'grupo' => 'operacion'],
         ['ruta' => 'clientes.index', 'activo' => 'clientes.*', 'label' => 'Clientes', 'dueno' => false, 'grupo' => 'operacion'],
-        ['ruta' => 'productos.index', 'activo' => 'productos.*', 'label' => 'Artículos', 'dueno' => true, 'grupo' => 'administracion'],
+        ['ruta' => 'productos.index', 'activo' => 'productos.*', 'label' => 'Artículos', 'dueno' => false, 'grupo' => 'operacion'],
         ['ruta' => 'reportes.index', 'activo' => 'reportes.*', 'label' => 'Reportes', 'dueno' => true, 'grupo' => 'administracion'],
         ['ruta' => 'usuarios.index', 'activo' => 'usuarios.*', 'label' => 'Usuarios', 'dueno' => true, 'grupo' => 'administracion'],
         ['ruta' => 'comercio.configuracion.edit', 'activo' => 'comercio.*', 'label' => 'Comercio', 'dueno' => true, 'grupo' => 'administracion'],

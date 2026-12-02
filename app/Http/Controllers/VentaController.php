@@ -68,7 +68,14 @@ class VentaController extends Controller
     public function create(): View
     {
         return view('ventas.create', [
-            'clientes' => Cliente::query()->orderBy('nombre')->get(),
+            // Fiado balance per client, aggregated in a single query (same
+            // pattern as ReporteController::rankingDeudores()): the POS shows
+            // available credit and warns before charging over the limit.
+            'clientes' => Cliente::query()
+                ->withSum(['ventas as total_fiado' => fn ($query) => $query->where('medio_pago', Venta::MEDIO_PAGO_FIADO)->whereNull('anulada_en')], 'total')
+                ->withSum(['pagos as total_pagos' => fn ($query) => $query->whereNull('anulado_en')], 'monto')
+                ->orderBy('nombre')
+                ->get(),
             'productosFrecuentes' => $this->productosFrecuentes(),
             // Estado al momento de cargar la página (offline queda el último
             // conocido, cacheado por el SW). El servidor lo re-valida igual.

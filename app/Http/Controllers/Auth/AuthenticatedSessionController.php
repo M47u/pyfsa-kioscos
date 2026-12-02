@@ -28,6 +28,15 @@ class AuthenticatedSessionController extends Controller
         // sin comercio asignado (el caso normal de admin:crear) se
         // estrellaba contra el 403 de InitializeTenancyByAuthenticatedUser
         // apenas entraba. Ver el docblock de User::rutaDeInicio().
+        // The owner always lands on the dashboard (user decision, 2/12/2026),
+        // ignoring the "intended" URL left by an expired session or a deep
+        // link; other users keep the intended redirect.
+        if ($request->user()->esDueno() && filled($request->user()->comercio_id)) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->to($request->user()->rutaDeInicio());
+        }
+
         return redirect()->intended($request->user()->rutaDeInicio());
     }
 

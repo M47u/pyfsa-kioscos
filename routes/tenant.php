@@ -73,6 +73,14 @@ Route::middleware([
     Route::get('productos/buscar', [ProductoController::class, 'buscar'])->name('productos.buscar');
     Route::get('productos/catalogo', [ProductoController::class, 'catalogo'])->name('productos.catalogo');
 
+    // Stock list + restock, shared with the employee (user decision,
+    // 1/12/2026): they can see the catalog and add incoming goods, but not
+    // create/edit/import products or ADJUST stock (an adjustment can lower
+    // stock and hide a shortage). Purchase cost is hidden from them in the
+    // view. Everything else under productos.* stays owner-only below.
+    Route::get('productos', [ProductoController::class, 'index'])->name('productos.index');
+    Route::post('productos/{producto}/reponer', [ProductoController::class, 'reponerStock'])->name('productos.reponer');
+
     // Dueño-only (documento de alcance, módulo 3.5 "Usuarios"): sin
     // permisos granulares, el empleado solo vende y cobra fiado (arriba).
     // Todo lo demás (Productos, Reportes, Zona horaria, gestión de
@@ -101,8 +109,7 @@ Route::middleware([
         Route::post('productos/importar', [ProductoImportController::class, 'store'])->name('productos.importar.store');
         Route::get('productos/importar/plantilla', [ProductoImportController::class, 'plantilla'])->name('productos.importar.plantilla');
 
-        Route::resource('productos', ProductoController::class)->except(['show', 'destroy']);
-        Route::post('productos/{producto}/reponer', [ProductoController::class, 'reponerStock'])->name('productos.reponer');
+        Route::resource('productos', ProductoController::class)->except(['index', 'show', 'destroy']);
         Route::post('productos/{producto}/ajustar', [ProductoController::class, 'ajustarStock'])->name('productos.ajustar');
 
         // Editar cliente (dueño-only: el límite de crédito es una decisión

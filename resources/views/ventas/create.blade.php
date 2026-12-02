@@ -233,12 +233,20 @@
                 >
                     <option value="">-- Seleccionar cliente --</option>
                     @foreach ($clientes as $cliente)
-                        <option value="{{ $cliente->id }}" data-limite="{{ (float) $cliente->limite_credito }}">{{ $cliente->nombre }}</option>
+                        <option value="{{ $cliente->id }}" data-limite="{{ (float) $cliente->limite_credito }}" data-saldo="{{ (float) $cliente->total_fiado - (float) $cliente->total_pagos }}">{{ $cliente->nombre }}</option>
                     @endforeach
                 </select>
                 <p id="cliente-sin-credito-aviso" hidden class="mt-1 text-xs text-[#F53003] dark:text-[#FF4433]">
                     Este cliente no tiene crédito habilitado (límite 0). Cargale un límite en su ficha para poder fiarle.
                 </p>
+                {{-- Credit info for clients with limit > 0. Informational only:
+                     going over the limit does not block the sale. --}}
+                <div id="cliente-credito-info" hidden class="mt-1 text-xs space-y-0.5">
+                    <p>Debe $<span id="credito-saldo">0.00</span> &middot; Límite $<span id="credito-limite">0.00</span> &middot; Disponible $<span id="credito-disponible">0.00</span></p>
+                    <p id="credito-excede" hidden class="font-medium text-[#B45309] dark:text-[#F59E0B]">
+                        Esta venta supera el límite por $<span id="credito-excede-monto">0.00</span>. Podés quitar artículos o cobrar igual.
+                    </p>
+                </div>
 
                 <button type="button" id="mostrar-nuevo-cliente-btn" class="mt-1 text-xs underline">
                     + Crear cliente nuevo
@@ -325,6 +333,11 @@
                 <p>Vuelto: <strong>$<span id="cc-vuelto">0.00</span></strong></p>
             </div>
             <p id="cc-cliente-wrapper" hidden class="text-lg">Cliente: <strong id="cc-cliente"></strong></p>
+            <div id="cc-limite-aviso" hidden class="rounded-sm border border-[#F59E0B] bg-[#FEF3C7] dark:bg-[#3A2A05] text-[#78350F] dark:text-[#FDE68A] p-3 text-sm space-y-1">
+                <p class="font-medium">Supera el límite de crédito por $<span id="cc-excede">0.00</span></p>
+                <p>Disponible: $<span id="cc-disponible">0.00</span> (límite $<span id="cc-limite">0.00</span>, debe $<span id="cc-saldo">0.00</span>)</p>
+                <p>Tocá <strong>Volver</strong> para quitar artículos, o cobrá igual.</p>
+            </div>
             <div class="flex flex-col sm:flex-row gap-2">
                 <button type="button" id="cc-confirmar-btn" class="flex-1 rounded-sm bg-[#1b1b18] dark:bg-[#eeeeec] text-white dark:text-[#1C1C1A] px-3 py-3 text-base font-medium">
                     Sí, cobrar
@@ -732,8 +745,43 @@
                 // venta de la cola offline nunca se rechaza por esto).
                 const limite = clienteSelect.selectedOptions[0]?.dataset.limite;
                 clienteSinCreditoAviso.hidden = !(clienteSelect.value && limite !== undefined && parseFloat(limite) <= 0);
+                actualizarInfoCredito();
 
                 registrarBtn.disabled = !CAJA_ABIERTA || carrito.length === 0 || !medioPagoActual || efectivoInsuficiente || faltaCliente;
+            }
+
+            // Credit state of the selected client for the current cart, or null
+            // when it does not apply (not fiado, no client, or limit 0 — that
+            // case has its own blocking notice). Balance is a snapshot from
+            // page load (bumped locally after each fiado sale); the server
+            // re-checks and still answers with its own warning.
+            function estadoCredito() {
+                const opcion = clienteSelect.selectedOptions[0];
+                if (medioPagoActual !== 'fiado' || !clienteSelect.value || !opcion) {
+                    return null;
+                }
+                const limite = parseFloat(opcion.dataset.limite) || 0;
+                if (limite <= 0) {
+                    return null;
+                }
+                const saldo = parseFloat(opcion.dataset.saldo) || 0;
+                const disponible = (centavos(limite) - centavos(saldo)) / 100;
+                const excede = (centavos(saldo) + centavos(totalActual) - centavos(limite)) / 100;
+                return { limite, saldo, disponible, excede };
+            }
+
+            function actualizarInfoCredito() {
+                const info = document.getElementById('cliente-credito-info');
+                const estado = estadoCredito();
+                info.hidden = estado === null;
+                if (estado === null) {
+                    return;
+                }
+                document.getElementById('credito-saldo').textContent = formatoDinero(estado.saldo);
+                document.getElementById('credito-limite').textContent = formatoDinero(estado.limite);
+                document.getElementById('credito-disponible').textContent = formatoDinero(Math.max(estado.disponible, 0));
+                document.getElementById('credito-excede').hidden = estado.excede <= 0;
+                document.getElementById('credito-excede-monto').textContent = formatoDinero(Math.max(estado.excede, 0));
             }
 
             // ---- Cliente rápido (alta sin salir de la pantalla de venta) ----
@@ -794,6 +842,7 @@
                     option.value = cliente.id;
                     option.textContent = cliente.nombre;
                     option.dataset.limite = String(parseFloat(cliente.limite_credito) || 0);
+                    option.dataset.saldo = '0';
                     clienteSelect.appendChild(option);
                     clienteSelect.value = String(cliente.id);
 
@@ -1415,8 +1464,22 @@
                     document.getElementById('cc-cliente').textContent = clienteSelect.selectedOptions[0]?.textContent ?? '';
                 }
 
+                // Over the credit limit: warn and default the focus to "Volver"
+                // so a reflex Enter (F4+Enter) does not push it through; the
+                // cashier can still charge with an explicit click.
+                const credito = estadoCredito();
+                const superaLimite = credito !== null && credito.excede > 0;
+                document.getElementById('cc-limite-aviso').hidden = !superaLimite;
+                ccConfirmarBtn.textContent = superaLimite ? 'Cobrar igual' : 'Sí, cobrar';
+                if (superaLimite) {
+                    document.getElementById('cc-excede').textContent = formatoDinero(credito.excede);
+                    document.getElementById('cc-disponible').textContent = formatoDinero(Math.max(credito.disponible, 0));
+                    document.getElementById('cc-limite').textContent = formatoDinero(credito.limite);
+                    document.getElementById('cc-saldo').textContent = formatoDinero(credito.saldo);
+                }
+
                 confirmarCobroDialog.showModal();
-                ccConfirmarBtn.focus();
+                (superaLimite ? ccVolverBtn : ccConfirmarBtn).focus();
             });
 
             ccVolverBtn.addEventListener('click', () => confirmarCobroDialog.close());
@@ -1453,6 +1516,14 @@
                 const totalCobrado = totalActual;
                 const montoRecibido = parseFloat(montoEfectivoInput.value);
                 const medioCobrado = medioPagoActual;
+                const opcionCliente = medioCobrado === 'fiado' ? clienteSelect.selectedOptions[0] : null;
+                // Keep the local balance snapshot current for the next sale to
+                // the same client (sent or queued: either way it is now owed).
+                const sumarAlSaldoLocal = () => {
+                    if (opcionCliente && opcionCliente.value) {
+                        opcionCliente.dataset.saldo = String(((centavos(parseFloat(opcionCliente.dataset.saldo) || 0) + centavos(totalCobrado)) / 100));
+                    }
+                };
 
                 registrarBtn.disabled = true;
                 ventaFeedback.hidden = true;
@@ -1479,12 +1550,14 @@
                     } else {
                         mostrarFeedback('exito', exito);
                     }
+                    sumarAlSaldoLocal();
                     resetearParaProximaVenta();
                     return;
                 }
 
                 if (resultado.estado === 'encolada') {
                     mostrarFeedback('advertencia', `Venta de $${formatoDinero(totalCobrado)} guardada localmente, se va a sincronizar sola cuando vuelva la conexión.`);
+                    sumarAlSaldoLocal();
                     resetearParaProximaVenta();
                     return;
                 }

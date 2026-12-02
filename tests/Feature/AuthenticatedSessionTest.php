@@ -251,4 +251,39 @@ class AuthenticatedSessionTest extends TestCase
 
         Event::assertDispatched(Lockout::class);
     }
+
+    /**
+     * User decision (2/12/2026): the owner always lands on the dashboard,
+     * even if an expired session left another page as the "intended" URL.
+     */
+    public function test_dueno_siempre_aterriza_en_el_panel_aunque_haya_una_url_pendiente(): void
+    {
+        $comercio = $this->crearComercioConBaseReal();
+
+        User::factory()->create([
+            'email' => 'dueno@pyfsa.test',
+            'comercio_id' => $comercio->id,
+            'rol' => User::ROL_DUENO,
+        ]);
+
+        $this->withSession(['url.intended' => url('/ventas/create')])
+            ->post('/login', ['email' => 'dueno@pyfsa.test', 'password' => 'password'])
+            ->assertRedirect(route('panel'))
+            ->assertSessionMissing('url.intended');
+    }
+
+    public function test_empleado_conserva_la_url_pendiente_al_loguearse(): void
+    {
+        $comercio = $this->crearComercioConBaseReal();
+
+        User::factory()->create([
+            'email' => 'empleado@pyfsa.test',
+            'comercio_id' => $comercio->id,
+            'rol' => User::ROL_EMPLEADO,
+        ]);
+
+        $this->withSession(['url.intended' => url('/ventas/create')])
+            ->post('/login', ['email' => 'empleado@pyfsa.test', 'password' => 'password'])
+            ->assertRedirect(url('/ventas/create'));
+    }
 }

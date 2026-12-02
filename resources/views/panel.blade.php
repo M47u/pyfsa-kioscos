@@ -38,20 +38,20 @@
             <h2 class="text-sm font-medium mb-1">Clientes</h2>
             <p class="text-sm opacity-70">Ver cuentas corrientes y registrar pagos.</p>
         </a>
+
+        <a
+            href="{{ route('productos.index') }}"
+            class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] p-4 hover:bg-[#f5f5f4] dark:hover:bg-[#161615]"
+        >
+            <h2 class="text-sm font-medium mb-1">Artículos</h2>
+            <p class="text-sm opacity-70">{{ auth()->user()->esDueno() ? 'Ver stock y cargar artículos nuevos.' : 'Ver stock y reponer mercadería.' }}</p>
+        </a>
     </div>
 
     {{-- Administración: dueño-only, mismo criterio que layouts/nav.blade.php. --}}
     @if (auth()->user()->esDueno())
         <p class="text-xs font-medium opacity-50 mb-2">Administración</p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <a
-                href="{{ route('productos.index') }}"
-                class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] p-4 hover:bg-[#f5f5f4] dark:hover:bg-[#161615]"
-            >
-                <h2 class="text-sm font-medium mb-1">Artículos</h2>
-                <p class="text-sm opacity-70">Ver stock y cargar artículos nuevos.</p>
-            </a>
-
             <a
                 href="{{ route('reportes.index') }}"
                 class="rounded-sm border border-[#19140035] dark:border-[#3E3E3A] p-4 hover:bg-[#f5f5f4] dark:hover:bg-[#161615]"
