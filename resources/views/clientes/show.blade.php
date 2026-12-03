@@ -130,20 +130,20 @@
         <table class="w-full text-sm border-collapse">
             <thead>
                 <tr class="text-left border-b border-[#19140035] dark:border-[#3E3E3A]">
-                    <th class="py-2 pr-4">Fecha</th>
-                    <th class="py-2 pr-4">Tipo</th>
-                    <th class="py-2 pr-4">Monto</th>
-                    <th class="py-2 pr-4">Registró</th>
+                    <th class="py-2 px-3">Fecha</th>
+                    <th class="py-2 px-3">Tipo</th>
+                    <th class="py-2 px-3">Monto</th>
+                    <th class="py-2 px-3">Registró</th>
                     @if ($esDueno)
-                        <th class="py-2"></th>
+                        <th class="py-2 px-3"></th>
                     @endif
                 </tr>
             </thead>
             <tbody>
                 @forelse ($movimientos as $movimiento)
-                    <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] {{ ($movimiento['anulado'] ?? false) ? 'opacity-50' : '' }}">
-                        <td class="py-2 pr-4">{{ $movimiento['fecha']->format('d/m/Y H:i') }}</td>
-                        <td class="py-2 pr-4">
+                    <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] even:bg-[#f5f5f4] dark:even:bg-[#1f1f1d] {{ ($movimiento['anulado'] ?? false) ? 'opacity-50' : '' }}">
+                        <td class="py-2 px-3">{{ $movimiento['fecha']->format('d/m/Y H:i') }}</td>
+                        <td class="py-2 px-3">
                             @if ($movimiento['tipo'] === 'venta')
                                 Venta fiada
                             @else
@@ -158,14 +158,14 @@
                                 @endif
                             @endif
                         </td>
-                        <td class="py-2 pr-4 {{ ($movimiento['anulado'] ?? false) ? 'line-through' : '' }} {{ $movimiento['tipo'] === 'venta' ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]' }}">
+                        <td class="py-2 px-3 {{ ($movimiento['anulado'] ?? false) ? 'line-through' : '' }} {{ $movimiento['tipo'] === 'venta' ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]' }}">
                             {{ $movimiento['tipo'] === 'venta' ? '+' : '-' }}{{ number_format($movimiento['monto'], 2) }}
                         </td>
                         {{-- users es central: nombre resuelto en el controller
                              (User::porIds, withTrashed). --}}
-                        <td class="py-2 pr-4">{{ $usuarios->get($movimiento['user_id'])?->name ?? '—' }}</td>
+                        <td class="py-2 px-3">{{ $usuarios->get($movimiento['user_id'])?->name ?? '—' }}</td>
                         @if ($esDueno)
-                            <td class="py-2">
+                            <td class="py-2 px-3">
                                 @if ($movimiento['tipo'] === 'pago' && ! ($movimiento['anulado'] ?? false))
                                     <form method="POST" action="{{ route('clientes.pagos.anular', $movimiento['id']) }}" class="anular-pago-form">
                                         @csrf

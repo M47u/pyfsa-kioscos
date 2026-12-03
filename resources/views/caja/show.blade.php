@@ -117,23 +117,23 @@
                 <table class="w-full text-sm border-collapse mt-4">
                     <thead>
                         <tr class="text-left border-b border-[#19140035] dark:border-[#3E3E3A]">
-                            <th class="py-2 pr-4">Hora</th>
-                            <th class="py-2 pr-4">Tipo</th>
-                            <th class="py-2 pr-4">Concepto</th>
-                            <th class="py-2 pr-4">Monto</th>
-                            <th class="py-2 pr-4">Registró</th>
+                            <th class="py-2 px-3">Hora</th>
+                            <th class="py-2 px-3">Tipo</th>
+                            <th class="py-2 px-3">Concepto</th>
+                            <th class="py-2 px-3">Monto</th>
+                            <th class="py-2 px-3">Registró</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($movimientos as $movimiento)
-                            <tr class="border-b border-[#19140035] dark:border-[#3E3E3A]">
-                                <td class="py-2 pr-4">{{ $movimiento->created_at->format('H:i') }}</td>
-                                <td class="py-2 pr-4 capitalize">{{ $movimiento->tipo }}</td>
-                                <td class="py-2 pr-4">{{ $movimiento->concepto }}</td>
-                                <td class="py-2 pr-4 {{ $movimiento->tipo === \App\Models\MovimientoCaja::TIPO_EGRESO ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]' }}">
+                            <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] even:bg-[#f5f5f4] dark:even:bg-[#1f1f1d]">
+                                <td class="py-2 px-3">{{ $movimiento->created_at->format('H:i') }}</td>
+                                <td class="py-2 px-3 capitalize">{{ $movimiento->tipo }}</td>
+                                <td class="py-2 px-3">{{ $movimiento->concepto }}</td>
+                                <td class="py-2 px-3 {{ $movimiento->tipo === \App\Models\MovimientoCaja::TIPO_EGRESO ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]' }}">
                                     {{ $movimiento->tipo === \App\Models\MovimientoCaja::TIPO_EGRESO ? '-' : '+' }}{{ number_format((float) $movimiento->monto, 2) }}
                                 </td>
-                                <td class="py-2 pr-4">{{ $usuarios->get($movimiento->user_id)?->name ?? '—' }}</td>
+                                <td class="py-2 px-3">{{ $usuarios->get($movimiento->user_id)?->name ?? '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -222,22 +222,22 @@
             <table class="w-full text-sm border-collapse">
                 <thead>
                     <tr class="text-left border-b border-[#19140035] dark:border-[#3E3E3A]">
-                        <th class="py-2 pr-4">Apertura</th>
-                        <th class="py-2 pr-4">Cierre</th>
-                        <th class="py-2 pr-4">Esperado</th>
-                        <th class="py-2 pr-4">Contado</th>
-                        <th class="py-2 pr-4">Diferencia</th>
+                        <th class="py-2 px-3">Apertura</th>
+                        <th class="py-2 px-3">Cierre</th>
+                        <th class="py-2 px-3">Esperado</th>
+                        <th class="py-2 px-3">Contado</th>
+                        <th class="py-2 px-3">Diferencia</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($historial as $turno)
                         @php $diferencia = (float) $turno->diferencia; @endphp
-                        <tr class="border-b border-[#19140035] dark:border-[#3E3E3A]">
-                            <td class="py-2 pr-4">{{ $turno->abierta_en->format('d/m/Y H:i') }}</td>
-                            <td class="py-2 pr-4">{{ $turno->cerrada_en->format('d/m/Y H:i') }}</td>
-                            <td class="py-2 pr-4">{{ number_format((float) $turno->efectivo_esperado, 2) }}</td>
-                            <td class="py-2 pr-4">{{ number_format((float) $turno->efectivo_contado, 2) }}</td>
-                            <td class="py-2 pr-4 {{ $diferencia === 0.0 ? '' : ($diferencia < 0 ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]') }} font-medium">
+                        <tr class="border-b border-[#19140035] dark:border-[#3E3E3A] even:bg-[#f5f5f4] dark:even:bg-[#1f1f1d]">
+                            <td class="py-2 px-3">{{ $turno->abierta_en->format('d/m/Y H:i') }}</td>
+                            <td class="py-2 px-3">{{ $turno->cerrada_en->format('d/m/Y H:i') }}</td>
+                            <td class="py-2 px-3">{{ number_format((float) $turno->efectivo_esperado, 2) }}</td>
+                            <td class="py-2 px-3">{{ number_format((float) $turno->efectivo_contado, 2) }}</td>
+                            <td class="py-2 px-3 {{ $diferencia === 0.0 ? '' : ($diferencia < 0 ? 'text-[#F53003] dark:text-[#FF4433]' : 'text-[#0a7d1e] dark:text-[#44FF66]') }} font-medium">
                                 {{ $diferencia > 0 ? '+' : '' }}{{ number_format($diferencia, 2) }}
                             </td>
                         </tr>
